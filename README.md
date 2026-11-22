@@ -32,9 +32,17 @@ collections. Browser-only prototype data is not uploaded automatically.
 - Severity contributes 80% of the Leaderboard score. Browser likes
   contribute at most 20% and never outrank a higher severity tier.
 
-Shared community writes require a server-backed email account. The Google
-preview does not create a server session. This setup is intended for a
-single server process. A public launch still needs moderation, a deployment
+The navbar's **Continue with Google** button signs in returning users and
+creates an account for new users after Google verifies their identity. Set
+`GOOGLE_CLIENT_ID` to a Google OAuth web client ID and register the deployed
+origin under **Authorized JavaScript origins** for that client. For local
+testing, register the exact local origin you use. The browser receives the
+public client ID and the backend verifies Google ID tokens before issuing a
+session. No client secret is needed for this popup flow.
+
+Existing password accounts with the same email are not automatically linked
+to a Google account. This setup is intended for a single server process.
+A public launch still needs moderation, a deployment
 health check, and distributed rate limiting if scaled beyond one process.
 
 ## Backend architecture

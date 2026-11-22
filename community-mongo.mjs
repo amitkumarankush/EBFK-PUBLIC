@@ -1,7 +1,9 @@
 import { randomBytes, createHash, scrypt as derive, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
+import { OAuth2Client } from 'google-auth-library';
 
 const scrypt = promisify(derive);
+const google = new OAuth2Client();
 const tokenHash = value => createHash('sha256').update(value).digest('hex');
 const text = (value, max) => typeof value === 'string' ? value.trim().slice(0,max) : '';
 const failure = (status, message) => Object.assign(new Error(message),{status});
@@ -17,6 +19,7 @@ export async function communityStore() {
       const db = client.db(process.env.MONGODB_DATABASE || 'ebfk_public');
       await Promise.all([
         db.collection('accounts').createIndex({email:1},{unique:true}),
+        db.collection('accounts').createIndex({googleSubject:1},{unique:true,sparse:true}),
         db.collection('sessions').createIndex({expiresAt:1},{expireAfterSeconds:0}),
         db.collection('opinions').createIndex({cityKey:1,_id:-1}),
         db.collection('comments').createIndex({opinionId:1,_id:1}),
@@ -90,6 +93,51 @@ export async function handleCommunity(req,res,url,json,notify,reportExists) {
       return user;
     };
     if (resource==='account' && !nested) {
+      const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
+      if (method==='GET' && id==='google-config') {
+        if (!googleClientId) return send(503,{error:'Google sign-in is not configured on this server.'});
+        const nonce=randomBytes(32).toString('hex');
+        res.setHeader('Set-Cookie','ebfk_google_nonce='+nonce+'; Path=/api/community/account; HttpOnly; SameSite=Strict; Max-Age=300'+secure);
+        return send(200,{clientId:googleClientId,nonce});
+      }
+      if (method==='POST' && id==='google') {
+        if (!googleClientId) return send(503,{error:'Google sign-in is not configured on this server.'});
+        const {credential}=await readBody(req);
+        const nonce=(req.headers.cookie??'').match(/(?:^|;\s*)ebfk_google_nonce=([a-f0-9]{64})(?:;|$)/)?.[1];
+        if (!nonce || typeof credential!=='string') throw failure(401,'Restart Google sign-in.');
+        let identity;
+        try {
+          identity=(await google.verifyIdToken({idToken:credential,audience:googleClientId})).getPayload();
+        } catch {
+          throw failure(401,'Google identity could not be verified.');
+        }
+        if (identity?.nonce!==nonce || !identity.sub || !identity.email || identity.email_verified!==true) {
+          throw failure(401,'Google identity could not be verified.');
+        }
+        const accounts=collection('accounts');
+        const filter={googleSubject:identity.sub};
+        let user=await accounts.findOne(filter);
+        if (!user) {
+          try {
+            user=await accounts.findOneAndUpdate(filter,{$setOnInsert:{
+              googleSubject:identity.sub,email:identity.email.toLowerCase(),
+              name:text(identity.name,100) || 'Community member',city:'',state:'',createdAt:new Date()
+            }},{upsert:true,returnDocument:'after'});
+          } catch (error) {
+            if (error.code!==11000) throw error;
+            user=await accounts.findOne(filter);
+            if (!user) throw failure(409,'This email is already linked to a different account.');
+          }
+        }
+        const token=randomBytes(32).toString('hex');
+        await collection('sessions').insertOne({_id:tokenHash(token),accountId:user._id,expiresAt:new Date(Date.now()+86400000)});
+        if (cookie) await collection('sessions').deleteOne({_id:tokenHash(cookie)});
+        res.setHeader('Set-Cookie',[
+          'ebfk_session='+token+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400'+secure,
+          'ebfk_google_nonce=; Path=/api/community/account; HttpOnly; SameSite=Strict; Max-Age=0'+secure
+        ]);
+        return send(200,{account:publicAccount(user)});
+      }
       if (method==='GET' && !id) {
         const user=await account();
         return send(200,{account:user ? publicAccount(user) : null});
@@ -99,23 +147,21 @@ export async function handleCommunity(req,res,url,json,notify,reportExists) {
         res.setHeader('Set-Cookie','ebfk_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0'+secure);
         return send(200,{});
       }
-      if (method==='POST' && ['signup','login'].includes(id)) {
+      if (method==='POST' && id==='profile') {
+        const user=await requireAccount(),body=await readBody(req);
+        const city=text(body.city,100),state=text(body.state,100);
+        if (!city || !state) throw failure(400,'City and state are required.');
+        await collection('accounts').updateOne({_id:user._id},{$set:{city,state}});
+        return send(200,{account:publicAccount({...user,city,state})});
+      }
+      if (method==='POST' && id==='login') {
         const body=await readBody(req);
         const email=text(body.email,254).toLowerCase();
         const password=typeof body.password==='string' ? body.password : '';
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length<8 || password.length>128) throw failure(400,'Enter a valid email and password.');
-        if (id==='signup') {
-          const name=text(body.name,100),city=text(body.city,100),state=text(body.state,100);
-          if (!name || !city || !state) throw failure(400,'Name, city and state are required.');
-          const salt=randomBytes(16).toString('hex');
-          const hash=(await scrypt(password,salt,64)).toString('hex');
-          try { await collection('accounts').insertOne({email,name,city,state,salt,hash,createdAt:new Date()}); }
-          catch (error) {if(error.code===11000) throw failure(409,'This email already has an account.'); throw error;}
-          return send(201,{});
-        }
         const user=await collection('accounts').findOne({email});
         const calculated=await scrypt(password,user?.salt ?? 'account-not-found',64);
-        if (!user || !timingSafeEqual(calculated,Buffer.from(user.hash,'hex'))) throw failure(401,'The email or password is incorrect.');
+        if (!/^[a-f0-9]{128}$/.test(user?.hash ?? '') || !timingSafeEqual(calculated,Buffer.from(user.hash,'hex'))) throw failure(401,'The email or password is incorrect.');
         const token=randomBytes(32).toString('hex');
         await collection('sessions').insertOne({_id:tokenHash(token),accountId:user._id,expiresAt:new Date(Date.now()+86400000)});
         res.setHeader('Set-Cookie','ebfk_session='+token+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400'+secure);

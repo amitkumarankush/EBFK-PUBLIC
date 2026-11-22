@@ -100,7 +100,6 @@ for (const post of document.querySelectorAll('[data-post-id]')) {
     const email = getSignedInAccountEmail();
     if (!email) {
       showAccountPanel('login');
-      document.querySelector('#login-form .form-status').textContent = 'Log in with an account to confirm this report.';
       return;
     }
     try {
