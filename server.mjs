@@ -102,7 +102,7 @@ async function saveReport(req, res) {
   return json(res,201,result);
 }
 
-const server = createServer(async (req,res) => {
+export async function handleRequest(req,res) {
   res.setHeader('X-Content-Type-Options','nosniff');
   try {
     const url = new URL(req.url,'http://localhost');
@@ -222,6 +222,10 @@ const server = createServer(async (req,res) => {
     if (!res.headersSent) json(res,error.status || 503,{error:error.status ? error.message : 'The operation failed.'});
     else res.destroy();
   }
-});
-processPendingRisk().catch(() => console.error('Report assessment queue failed.'));
-server.listen(Number(process.env.PORT || 8080), process.env.BIND_ADDRESS || '127.0.0.1', () => console.log('EBFK-PUBLIC listening on port',server.address().port));
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const server = createServer(handleRequest);
+  processPendingRisk().catch(() => console.error('Report assessment queue failed.'));
+  server.listen(Number(process.env.PORT || 8080), process.env.BIND_ADDRESS || '127.0.0.1', () => console.log('EBFK-PUBLIC listening on port',server.address().port));
+}
