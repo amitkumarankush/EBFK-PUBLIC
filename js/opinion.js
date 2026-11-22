@@ -19,517 +19,6 @@
   };
 
   // Initial Seed Data (Community Opinions)
-  const SEED_OPINIONS = [
-    {
-      id: 'op-1',
-      title: 'Solar Lighting and Dedicated Pedestrian Walkways along Ganga Path Promenade',
-      description: 'The newly developed Ganga Path in Patna is becoming a primary attraction for families and morning walkers. However, there are stretches without solar streetlights and segregated walking tracks, leading to conflicts between fast two-wheelers and pedestrians. Installing smart solar lights with motion dimming will make it safer, cleaner, and eco-friendly.',
-      category: 'Parks & Environment',
-      location: 'Patna, Bihar',
-      author: 'Vikramaditya Sharma',
-      authorAvatar: '',
-      createdAt: Date.now() - 3600000 * 3, // 3 hours ago
-      tags: ['SolarLighting', 'PedestrianSafety', 'GreenParks', 'PatnaRiverfront'],
-      image: 'assets/images/landscape.jpg',
-      supports: 64,
-      comments: [
-        {
-          id: 'c-1',
-          author: 'Priya N.',
-          createdAt: Date.now() - 3600000 * 2,
-          text: 'Totally agree! Especially near the Digha entry ramp, evenings get very crowded and lighting is critical for women and seniors.',
-          replies: [
-            {
-              id: 'r-1',
-              author: 'Vikramaditya Sharma',
-              createdAt: Date.now() - 3600000 * 1,
-              text: 'Thanks Priya! We should also propose speed-calming rumble strips near the crossings.'
-            }
-          ]
-        },
-        {
-          id: 'c-2',
-          author: 'Anand Kumar',
-          createdAt: Date.now() - 3600000 * 1.5,
-          text: 'Solar lighting would also cut down municipal electricity costs by a huge margin.',
-          replies: []
-        }
-      ]
-    },
-    {
-      id: 'op-2',
-      title: 'Automated Water Quality Monitoring Sensors in Ward Municipal Supply Lines',
-      description: 'During monsoon seasons, pipeline leakages often lead to mixing of drainage water with drinking water lines before complaints are noticed. Installing IoT-based turbidity and chlorine sensors at overhead distribution reservoirs can alert ward engineers instantly before contaminated water reaches household taps.',
-      category: 'Water & Drainage',
-      location: 'Patna, Bihar',
-      author: 'Dr. Sunita Sen',
-      authorAvatar: '',
-      createdAt: Date.now() - 3600000 * 7, // 7 hours ago
-      tags: ['CleanWater', 'PublicHealth', 'WaterSensors', 'SmartCity'],
-      image: '',
-      supports: 52,
-      comments: [
-        {
-          id: 'c-3',
-          author: 'Ravi Prakash',
-          createdAt: Date.now() - 3600000 * 4,
-          text: 'This is an urgent need. Prevention is 100 times better than dealing with water-borne epidemics.',
-          replies: []
-        }
-      ]
-    },
-    {
-      id: 'op-3',
-      title: 'Segregated Bicycle Corridors on Bailey Road and Boring Canal Road',
-      description: 'With heavy traffic congestion in central commercial areas, students and young professionals want to cycle to colleges and offices, but face severe collision risks. A dedicated 2-meter green-painted cycle track with plastic bollards can reduce vehicular emissions and encourage non-motorized transport.',
-      category: 'Roads & Transport',
-      location: 'Patna, Bihar',
-      author: 'Sameer Verma',
-      authorAvatar: '',
-      createdAt: Date.now() - 3600000 * 22, // 22 hours ago
-      tags: ['PedestrianSafety', 'CleanAir', 'CyclingTrack', 'EcoTransport'],
-      image: '',
-      supports: 41,
-      comments: [
-        {
-          id: 'c-4',
-          author: 'Neha Jha',
-          createdAt: Date.now() - 3600000 * 12,
-          text: 'Boring Canal Road already has space on the canal flank that can be repurposed nicely for cycles and joggers.',
-          replies: []
-        }
-      ]
-    },
-    {
-      id: 'op-4',
-      title: 'Night-Time Organic Waste Pickup for Wholesale Vegetable & Fruit Mandis',
-      description: 'Market yards generate immense organic waste that sits in open heat throughout the daytime, causing foul odor and clogging surface drains. Shifting wet-waste pickup to 10:00 PM – 4:00 AM with direct transport to bio-methanation and composting plants will keep city centers clean during shopping hours.',
-      category: 'Cleanliness & Waste',
-      location: 'Patna, Bihar',
-      author: 'Rajesh Agrawal',
-      authorAvatar: '',
-      createdAt: Date.now() - 3600000 * 30, // 1 day ago
-      tags: ['ZeroWaste', 'NightCleaning', 'Composting', 'MarketSanitation'],
-      image: '',
-      supports: 35,
-      comments: []
-    },
-    {
-      id: 'op-5',
-      title: 'Free Preventive Health Screening and Cleanliness Camps in Slum Clusters',
-      description: 'Organizing bi-weekly mobile medical vans offering basic diagnostic screenings (blood pressure, diabetes, respiratory checks) alongside vector-borne disease spraying will uplift public health resilience in high-density urban settlements.',
-      category: 'Healthcare',
-      location: 'Patna, Bihar',
-      author: 'Kavita Roy',
-      authorAvatar: '',
-      createdAt: Date.now() - 3600000 * 48, // 2 days ago
-      tags: ['PublicHealth', 'HealthcareAccess', 'VectorControl'],
-      image: '',
-      supports: 29,
-      comments: []
-    }
-  ];
-
-  // Initial Seed Data (Community Polls)
-  const SEED_POLLS = [
-    {
-      id: 'poll-1',
-      question: 'Should plastic carry bags below 120 microns face spot fines for retailers and street vendors?',
-      description: 'Single-use plastic remnants continue to choke local sewers and water drainage channels during heavy rains.',
-      category: 'Cleanliness & Waste',
-      location: 'Patna, Bihar',
-      author: 'Civic Environmental Action',
-      createdAt: Date.now() - 3600000 * 24,
-      expiresAt: Date.now() + 3600000 * 24 * 5, // 5 days left
-      options: [
-        { text: 'Yes, strict spot fines and seizure', votes: 142 },
-        { text: 'Yes, but give vendors alternative bio-degradable bags first', votes: 89 },
-        { text: 'No, focus only on manufacturers, not small vendors', votes: 24 },
-        { text: 'Undecided / Need awareness drive', votes: 11 }
-      ]
-    },
-    {
-      id: 'poll-2',
-      question: 'Which civic improvement should receive priority in the 2026-2027 Ward Development Budget?',
-      description: 'Help prioritize where municipal discretionary infrastructure funds should be invested first.',
-      category: 'Infrastructure',
-      location: 'Patna, Bihar',
-      author: 'Citizen Budget Collective',
-      createdAt: Date.now() - 3600000 * 48,
-      expiresAt: Date.now() + 3600000 * 24 * 9, // 9 days left
-      options: [
-        { text: 'Underground Stormwater Drainage & Desilting', votes: 198 },
-        { text: 'Road Resurfacing & Pothole Elimination', votes: 165 },
-        { text: 'LED Streetlighting & Dark-Spot Elimination', votes: 94 },
-        { text: 'Neighborhood Public Parks & Tree Planting', votes: 78 }
-      ]
-    },
-    {
-      id: 'poll-3',
-      question: 'Should the outer circle around Gandhi Maidan be designated a vehicle-free walking zone on Sunday mornings?',
-      description: 'From 5:00 AM to 9:00 AM on Sundays to facilitate citizen fitness, yoga, running, and senior walks.',
-      category: 'Parks & Environment',
-      location: 'Patna, Bihar',
-      author: 'Patna Green Walkers',
-      createdAt: Date.now() - 3600000 * 72,
-      expiresAt: Date.now() + 3600000 * 24 * 3, // 3 days left
-      options: [
-        { text: 'Yes, strongly support Sunday car-free mornings', votes: 215 },
-        { text: 'Yes, but keep one lane open for emergency vehicles', votes: 64 },
-        { text: 'No, it will disrupt transit traffic too much', votes: 18 }
-      ]
-    }
-  ];
-
-  // Top 10 Trending / Popular Civic Issues by City (Strict City Filtering)
-  const CITY_TRENDING_ISSUES = {
-    patna: [
-      {
-        id: 'issue-patna-1',
-        title: 'Water-filled pothole near the crossing',
-        category: 'Roads & Transport',
-        location: 'Gandhi Maidan, Patna, Bihar',
-        city: 'Patna',
-        state: 'Bihar',
-        image: 'assets/images/explore-road-wide.jpg',
-        tags: ['Pothole', 'RoadSafety', 'GandhiMaidan']
-      },
-      {
-        id: 'issue-patna-2',
-        title: 'Water spilling over the footpath from municipal pipeline',
-        category: 'Water & Drainage',
-        location: 'Maurya Lok Complex, Patna, Bihar',
-        city: 'Patna',
-        state: 'Bihar',
-        image: 'assets/images/landscape.jpg',
-        tags: ['PipelineLeak', 'WaterWastage', 'MauryaLok']
-      },
-      {
-        id: 'issue-patna-3',
-        title: 'Streetlights out near the bus stop',
-        category: 'Infrastructure',
-        location: 'Patna Junction, Patna, Bihar',
-        city: 'Patna',
-        state: 'Bihar',
-        image: 'assets/images/landscape.jpg',
-        tags: ['StreetlightOut', 'PublicSafety', 'PatnaJunction']
-      },
-      {
-        id: 'issue-patna-4',
-        title: 'Overflowing bins and uncollected garbage near market',
-        category: 'Cleanliness & Waste',
-        location: 'Patna Market, Ashok Rajpath, Patna, Bihar',
-        city: 'Patna',
-        state: 'Bihar',
-        image: 'assets/images/landscape.jpg',
-        tags: ['WasteManagement', 'CleanCity', 'AshokRajpath']
-      },
-      {
-        id: 'issue-patna-5',
-        title: 'Fallen branch blocking pedestrian walkway in park',
-        category: 'Parks & Environment',
-        location: 'Eco Park, Patna, Bihar',
-        city: 'Patna',
-        state: 'Bihar',
-        image: 'assets/images/landscape.jpg',
-        tags: ['EcoPark', 'PedestrianSafety', 'TreeMaintenance']
-      },
-      {
-        id: 'issue-patna-6',
-        title: 'Faded pedestrian zebra crossing on main corridor',
-        category: 'Roads & Transport',
-        location: 'Patna Museum, Bailey Road, Patna, Bihar',
-        city: 'Patna',
-        state: 'Bihar',
-        image: 'assets/images/landscape.jpg',
-        tags: ['BaileyRoad', 'ZebraCrossing', 'PedestrianSafety']
-      },
-      {
-        id: 'issue-patna-7',
-        title: 'Solar Lighting and Dedicated Pedestrian Walkways along Ganga Path Promenade',
-        category: 'Parks & Environment',
-        location: 'Ganga Path Promenade, Patna, Bihar',
-        city: 'Patna',
-        state: 'Bihar',
-        image: 'assets/images/landscape.jpg',
-        tags: ['SolarLighting', 'GangaPath', 'RiverfrontSafety']
-      },
-      {
-        id: 'issue-patna-8',
-        title: 'Automated Water Quality Monitoring Sensors in Ward Municipal Supply Lines',
-        category: 'Water & Drainage',
-        location: 'Kankarbagh, Patna, Bihar',
-        city: 'Patna',
-        state: 'Bihar',
-        image: 'assets/images/landscape.jpg',
-        tags: ['WaterQuality', 'Drainage', 'SmartPatna']
-      },
-      {
-        id: 'issue-patna-9',
-        title: 'Segregated Bicycle Corridors on Bailey Road and Boring Canal Road',
-        category: 'Roads & Transport',
-        location: 'Boring Canal Road, Patna, Bihar',
-        city: 'Patna',
-        state: 'Bihar',
-        image: 'assets/images/landscape.jpg',
-        tags: ['BicycleTrack', 'EcoTransport', 'BoringRoad']
-      },
-      {
-        id: 'issue-patna-10',
-        title: 'Drainage Desilting and Stormwater Pumping at Low-Lying Sectors',
-        category: 'Water & Drainage',
-        location: 'Rajendra Nagar, Patna, Bihar',
-        city: 'Patna',
-        state: 'Bihar',
-        image: 'assets/images/landscape.jpg',
-        tags: ['MonsoonPrep', 'DrainageDesilting', 'Waterlogging']
-      }
-    ],
-    ujjain: [
-      {
-        id: 'issue-ujjain-1',
-        title: 'Crowd management & sanitation along Mahakal Lok corridor',
-        category: 'Cleanliness & Waste',
-        location: 'Mahakal Lok Corridor, Ujjain, Madhya Pradesh',
-        city: 'Ujjain',
-        state: 'Madhya Pradesh',
-        image: 'assets/images/landscape.jpg',
-        tags: ['MahakalLok', 'Sanitation', 'CleanUjjain']
-      },
-      {
-        id: 'issue-ujjain-2',
-        title: 'Shipra river water quality and ghat cleanliness maintenance',
-        category: 'Water & Drainage',
-        location: 'Ramghat, Shipra River, Ujjain, Madhya Pradesh',
-        city: 'Ujjain',
-        state: 'Madhya Pradesh',
-        image: 'assets/images/landscape.jpg',
-        tags: ['ShipraRiver', 'RiverCleanliness', 'Ramghat']
-      },
-      {
-        id: 'issue-ujjain-3',
-        title: 'Traffic bottleneck and lane discipline near Freeganj Overbridge',
-        category: 'Roads & Transport',
-        location: 'Freeganj Bridge, Ujjain, Madhya Pradesh',
-        city: 'Ujjain',
-        state: 'Madhya Pradesh',
-        image: 'assets/images/landscape.jpg',
-        tags: ['Freeganj', 'TrafficManagement', 'RoadSafety']
-      },
-      {
-        id: 'issue-ujjain-4',
-        title: 'Potholes and broken asphalt on Dewas Road commercial stretch',
-        category: 'Roads & Transport',
-        location: 'Dewas Road, Ujjain, Madhya Pradesh',
-        city: 'Ujjain',
-        state: 'Madhya Pradesh',
-        image: 'assets/images/landscape.jpg',
-        tags: ['DewasRoad', 'Potholes', 'RoadRepair']
-      },
-      {
-        id: 'issue-ujjain-5',
-        title: 'Solid waste segregation and bin overflow near Tower Chowk',
-        category: 'Cleanliness & Waste',
-        location: 'Tower Chowk, Ujjain, Madhya Pradesh',
-        city: 'Ujjain',
-        state: 'Madhya Pradesh',
-        image: 'assets/images/landscape.jpg',
-        tags: ['TowerChowk', 'WasteSegregation', 'SmartCity']
-      },
-      {
-        id: 'issue-ujjain-6',
-        title: 'Streetlights maintenance along Outer Ring Road',
-        category: 'Infrastructure',
-        location: 'Ring Road, Ujjain, Madhya Pradesh',
-        city: 'Ujjain',
-        state: 'Madhya Pradesh',
-        image: 'assets/images/landscape.jpg',
-        tags: ['RingRoad', 'Streetlights', 'NightSafety']
-      },
-      {
-        id: 'issue-ujjain-7',
-        title: 'Drinking water supply pipeline leakage in Rishi Nagar',
-        category: 'Water & Drainage',
-        location: 'Rishi Nagar, Ujjain, Madhya Pradesh',
-        city: 'Ujjain',
-        state: 'Madhya Pradesh',
-        image: 'assets/images/landscape.jpg',
-        tags: ['RishiNagar', 'WaterSupply', 'PipeRepair']
-      },
-      {
-        id: 'issue-ujjain-8',
-        title: 'Heritage signage and pedestrian walkways near Vedh Shala',
-        category: 'Parks & Environment',
-        location: 'Vedh Shala (Observatory), Ujjain, Madhya Pradesh',
-        city: 'Ujjain',
-        state: 'Madhya Pradesh',
-        image: 'assets/images/landscape.jpg',
-        tags: ['HeritageWalk', 'VedhShala', 'Tourism']
-      },
-      {
-        id: 'issue-ujjain-9',
-        title: 'Green belt tree plantation and park development along Kshipra banks',
-        category: 'Parks & Environment',
-        location: 'Triveni Ghat, Ujjain, Madhya Pradesh',
-        city: 'Ujjain',
-        state: 'Madhya Pradesh',
-        image: 'assets/images/landscape.jpg',
-        tags: ['GreenUjjain', 'TreePlantation', 'EcoParks']
-      },
-      {
-        id: 'issue-ujjain-10',
-        title: 'Electric city bus frequency to Ujjain Junction railway station',
-        category: 'Roads & Transport',
-        location: 'Railway Station Area, Ujjain, Madhya Pradesh',
-        city: 'Ujjain',
-        state: 'Madhya Pradesh',
-        image: 'assets/images/landscape.jpg',
-        tags: ['EVBuses', 'StationConnectivity', 'PublicTransit']
-      }
-    ],
-    delhi: [
-      {
-        id: 'issue-delhi-1',
-        title: 'Winter smog mitigation and mechanical street sweeping in Anand Vihar',
-        category: 'Parks & Environment',
-        location: 'Anand Vihar, Delhi',
-        city: 'Delhi',
-        state: 'Delhi',
-        image: 'assets/images/landscape.jpg',
-        tags: ['AirQuality', 'SmogMitigation', 'CleanAir']
-      },
-      {
-        id: 'issue-delhi-2',
-        title: 'Underpass stormwater drainage desilting near Minto Bridge',
-        category: 'Water & Drainage',
-        location: 'Minto Road, Delhi',
-        city: 'Delhi',
-        state: 'Delhi',
-        image: 'assets/images/landscape.jpg',
-        tags: ['MintoBridge', 'Drainage', 'MonsoonPreparedness']
-      },
-      {
-        id: 'issue-delhi-3',
-        title: 'Legacy waste bioremediation and odor control at Ghazipur landfill',
-        category: 'Cleanliness & Waste',
-        location: 'Ghazipur, Delhi',
-        city: 'Delhi',
-        state: 'Delhi',
-        image: 'assets/images/landscape.jpg',
-        tags: ['Ghazipur', 'LandfillClearance', 'ZeroWaste']
-      },
-      {
-        id: 'issue-delhi-4',
-        title: 'Last-mile feeder electric buses for Delhi Metro stations',
-        category: 'Roads & Transport',
-        location: 'Outer Ring Road, Delhi',
-        city: 'Delhi',
-        state: 'Delhi',
-        image: 'assets/images/landscape.jpg',
-        tags: ['DelhiMetro', 'FeederBuses', 'GreenTransit']
-      },
-      {
-        id: 'issue-delhi-5',
-        title: 'Pothole repair and resurfacing of Ring Road near Lajpat Nagar',
-        category: 'Roads & Transport',
-        location: 'Lajpat Nagar, Delhi',
-        city: 'Delhi',
-        state: 'Delhi',
-        image: 'assets/images/landscape.jpg',
-        tags: ['RingRoad', 'Potholes', 'RoadSafety']
-      },
-      {
-        id: 'issue-delhi-6',
-        title: 'Mandatory rooftop rainwater harvesting audits for housing societies',
-        category: 'Water & Drainage',
-        location: 'South Delhi, Delhi',
-        city: 'Delhi',
-        state: 'Delhi',
-        image: 'assets/images/landscape.jpg',
-        tags: ['RainwaterHarvesting', 'WaterConservation', 'SouthDelhi']
-      },
-      {
-        id: 'issue-delhi-7',
-        title: 'Yamuna riverfront ecological revival and STP monitoring',
-        category: 'Parks & Environment',
-        location: 'Yamuna Bank, Delhi',
-        city: 'Delhi',
-        state: 'Delhi',
-        image: 'assets/images/landscape.jpg',
-        tags: ['YamunaRevival', 'EcoRivers', 'CleanWater']
-      },
-      {
-        id: 'issue-delhi-8',
-        title: 'Solar rooftop net-metering incentives for residential areas',
-        category: 'Infrastructure',
-        location: 'Dwarka, Delhi',
-        city: 'Delhi',
-        state: 'Delhi',
-        image: 'assets/images/landscape.jpg',
-        tags: ['SolarPower', 'CleanEnergy', 'Dwarka']
-      },
-      {
-        id: 'issue-delhi-9',
-        title: 'Dedicated protected cycle corridors connecting Connaught Place',
-        category: 'Roads & Transport',
-        location: 'Central Delhi, Delhi',
-        city: 'Delhi',
-        state: 'Delhi',
-        image: 'assets/images/landscape.jpg',
-        tags: ['CycleCorridor', 'ConnaughtPlace', 'EcoCommute']
-      },
-      {
-        id: 'issue-delhi-10',
-        title: 'Smart LED street lighting & emergency panic pillars for women safety',
-        category: 'Public Safety',
-        location: 'North Delhi, Delhi',
-        city: 'Delhi',
-        state: 'Delhi',
-        image: 'assets/images/landscape.jpg',
-        tags: ['WomenSafety', 'SmartLighting', 'PublicSafety']
-      }
-    ]
-  };
-
-  function generateCityIssues(cityName, stateName) {
-    const templates = [
-      { title: `Main Commercial Market Waste Segregation & Rapid Pickup in ${cityName}`, cat: 'Cleanliness & Waste', tags: ['WasteSegregation', 'CleanCity'] },
-      { title: `Pothole Resurfacing and Road Quality Checks along ${cityName} Central Arteries`, cat: 'Roads & Transport', tags: ['RoadSafety', 'Potholes'] },
-      { title: `Municipal Drinking Water Pipeline Inspection & Leakage Mitigation in ${cityName}`, cat: 'Water & Drainage', tags: ['WaterSupply', 'CleanWater'] },
-      { title: `Smart Solar Streetlighting on High-Pedestrian Stretches of ${cityName}`, cat: 'Infrastructure', tags: ['SolarLighting', 'Streetlights'] },
-      { title: `Neighborhood Park Rejuvenation & Native Tree Plantation in ${cityName}`, cat: 'Parks & Environment', tags: ['GreenParks', 'TreePlantation'] },
-      { title: `Monsoon Stormwater Drainage Desilting in Low-Lying Sectors of ${cityName}`, cat: 'Water & Drainage', tags: ['Drainage', 'MonsoonPrep'] },
-      { title: `Electric Feeder Bus Connectivity to Main Bus Terminus & Railway Station in ${cityName}`, cat: 'Roads & Transport', tags: ['PublicTransit', 'EVBuses'] },
-      { title: `Safe Zebra Crossings and Speed-Calming Rumbler Strips near Schools in ${cityName}`, cat: 'Roads & Transport', tags: ['SchoolSafety', 'PedestrianSafety'] },
-      { title: `Air Quality Sensors and Dust Suppression Mist Cannons in ${cityName}`, cat: 'Parks & Environment', tags: ['CleanAir', 'AirQuality'] },
-      { title: `Public Health Center Diagnostic Upgrades & Cleanliness Audits in ${cityName}`, cat: 'Healthcare', tags: ['PublicHealth', 'HealthcareAccess'] }
-    ];
-
-    return templates.map((tmpl, idx) => ({
-      id: `issue-${cityName.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${idx + 1}`,
-      title: tmpl.title,
-      category: tmpl.cat,
-      location: `Central ${cityName}, ${stateName || 'India'}`,
-      city: cityName,
-      state: stateName || 'India',
-      image: 'assets/images/landscape.jpg',
-      tags: [...tmpl.tags, cityName.replace(/\s+/g, '')]
-    }));
-  }
-
-  function getCityTrendingIssues(cityName, stateName) {
-    const norm = (cityName || 'Patna').trim().toLowerCase();
-    if (CITY_TRENDING_ISSUES[norm]) {
-      return CITY_TRENDING_ISSUES[norm];
-    }
-    for (const [key, issues] of Object.entries(CITY_TRENDING_ISSUES)) {
-      if (norm.includes(key) || key.includes(norm)) {
-        return issues;
-      }
-    }
-    return generateCityIssues(cityName || 'Patna', stateName || 'Bihar');
-  }
-
   function getUserCommunityCity() {
     const user = getCurrentUser();
     if (user && user.city && user.city.trim()) {
@@ -553,12 +42,30 @@
     }
 
     initData() {
-      if (!localStorage.getItem(STORAGE_KEYS.OPINIONS)) {
-        localStorage.setItem(STORAGE_KEYS.OPINIONS, JSON.stringify(SEED_OPINIONS));
-      }
-      if (!localStorage.getItem(STORAGE_KEYS.POLLS)) {
-        localStorage.setItem(STORAGE_KEYS.POLLS, JSON.stringify(SEED_POLLS));
-      }
+      try {
+        const storedOpinions = localStorage.getItem(STORAGE_KEYS.OPINIONS);
+        if (storedOpinions) {
+          const list = JSON.parse(storedOpinions);
+          if (Array.isArray(list)) {
+            const cleaned = list.filter(op => op && !/^op-[1-5]$/.test(op.id));
+            if (cleaned.length !== list.length) {
+              localStorage.setItem(STORAGE_KEYS.OPINIONS, JSON.stringify(cleaned));
+            }
+          }
+        }
+      } catch {}
+      try {
+        const storedPolls = localStorage.getItem(STORAGE_KEYS.POLLS);
+        if (storedPolls) {
+          const list = JSON.parse(storedPolls);
+          if (Array.isArray(list)) {
+            const cleaned = list.filter(poll => poll && !/^poll-[1-3]$/.test(poll.id));
+            if (cleaned.length !== list.length) {
+              localStorage.setItem(STORAGE_KEYS.POLLS, JSON.stringify(cleaned));
+            }
+          }
+        }
+      } catch {}
       if (!localStorage.getItem(STORAGE_KEYS.SUPPORTS)) {
         localStorage.setItem(STORAGE_KEYS.SUPPORTS, JSON.stringify([]));
       }
@@ -575,9 +82,9 @@
 
     getOpinions() {
       try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEYS.OPINIONS)) || [];
+        return (JSON.parse(localStorage.getItem(STORAGE_KEYS.OPINIONS)) || []).filter(op => !/^op-[1-5]$/.test(op.id));
       } catch {
-        return SEED_OPINIONS;
+        return [];
       }
     }
 
@@ -772,9 +279,9 @@
 
     getPolls() {
       try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEYS.POLLS)) || [];
+        return (JSON.parse(localStorage.getItem(STORAGE_KEYS.POLLS)) || []).filter(poll => !/^poll-[1-3]$/.test(poll.id));
       } catch {
-        return SEED_POLLS;
+        return [];
       }
     }
 
@@ -970,7 +477,7 @@
       const city = getUserCommunityCity();
       const state = getUserCommunityState();
       const version = ++cityTopicsRequest;
-      let issues = getCityTrendingIssues(city, state);
+      let issues = [];
       if (/^https?:$/.test(location.protocol)) {
         try {
           const response = await fetch('/api/city-topics?' + new URLSearchParams({city,state}));
@@ -1005,7 +512,7 @@
 
       if (opinionIssueSelect) {
         opinionIssueSelect.innerHTML = `
-          <option value="">-- Select a Trending Issue in ${escapeHtml(city)} (Top 10) --</option>
+          <option value="">${issues.length ? "-- Select a Trending Issue in " + escapeHtml(city) + " (Top 10) --" : "No reported issues in " + escapeHtml(city)}</option>
           ${issues.map((iss, idx) => `
             <option value="${escapeAttr(iss.id)}">${idx + 1}. ${escapeHtml(iss.title)}</option>
           `).join('')}
@@ -1156,7 +663,8 @@
           linkedPhotos: selectedCityIssue.images || [],
           linkedReportId: selectedCityIssue.reportId
         };
-        if (sharedOpinionPanel && !sharedOpinionPanel.hidden) {
+        const sharedEnabled = /^https?:$/.test(location.protocol);
+        if (sharedEnabled) {
           const submit = opinionForm.querySelector('[type="submit"]');
           if (submit.disabled) return;
           submit.disabled = true;
@@ -1164,13 +672,17 @@
             await requestCommunity('opinions', {
               title: opinion.title, description: opinion.description, reportId: opinion.linkedReportId
             });
-            refreshSharedOpinions();
+            if (typeof refreshSharedOpinions === 'function') {
+              await refreshSharedOpinions();
+            }
           } catch (error) {
             composerStatus.textContent = error.message;
             return;
           } finally { submit.disabled = false; }
         } else {
           service.addOpinion(opinion);
+          renderOpinions();
+          updateStats();
         }
 
         // Reset form & close popup modal
@@ -1399,12 +911,14 @@
       feedContainer.innerHTML = '';
 
       if (opinions.length === 0) {
-        emptyState.hidden = false;
+        emptyState.hidden = (typeof knownSharedOpinions !== 'undefined' && knownSharedOpinions.size > 0);
         const msg = currentTab === 'saved'
           ? 'You have not saved any community opinions yet. Click the bookmark icon on any card to save it.'
           : currentTab === 'my-opinions'
             ? 'You have not posted any opinions yet. Use the "Share Your Opinion" section above to contribute.'
-            : 'No community opinions match your active search and filters.';
+            : (searchInput?.value || categoryFilter?.value || locationFilter?.value)
+              ? 'No community opinions match your active search and filters.'
+              : 'No community opinions have been posted yet.';
         emptyState.querySelector('p').textContent = msg;
         return;
       }
@@ -2127,7 +1641,11 @@ async function refreshSharedOpinions(append = false) {
     if (append) sharedOpinionHasOlderPage = true;
     if (append || !sharedOpinionHasOlderPage) sharedOpinionCursor = page.next;
     sharedOpinionMore.hidden = !sharedOpinionCursor;
-    sharedOpinionPanel.hidden = false;
+    sharedOpinionPanel.hidden = knownSharedOpinions.size === 0;
+    const emptyState = document.querySelector('#opinion-empty-state');
+    if (emptyState && knownSharedOpinions.size > 0) {
+      emptyState.hidden = true;
+    }
     if (!sharedSse) {
       sharedSse = new EventSource('/api/events');
       sharedSse.addEventListener('reports', () => {

@@ -398,3 +398,4 @@
 .severity-low, .severity-unrated { color: #315544; background: #e2eee4; }
 .live-like { display: flex; width: fit-content; margin-top: .5rem; color: var(--text-dark-surface); font-size: .85rem; }
 .live-like[hidden] { display: none; }
+.live-photo-button { padding: 0; border: 0; background: transparent; cursor: zoom-in; }

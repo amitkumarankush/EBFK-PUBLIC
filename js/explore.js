@@ -5,7 +5,7 @@ const exploreMapLink = document.querySelector('#explore-map-link');
 const exploreState = document.querySelector('#explore-state');
 const exploreCity = document.querySelector('#explore-city');
 const exploreLocationEmpty = document.querySelector('#explore-location-empty');
-const exploreLocationPosts = [...document.querySelectorAll('[data-post-id]')];
+const exploreLocationPosts = () => [...document.querySelectorAll('#shared-explore-feed .explore-post')];
 
 function setExploreLocationOptions(select, values, allLabel) {
   const previous = select.value;
@@ -18,157 +18,39 @@ function filterExploreLocations() {
   const state = exploreState.value;
   const city = exploreCity.value;
   let visible = 0;
-  for (const post of exploreLocationPosts) {
+  for (const post of exploreLocationPosts()) {
     post.hidden = Boolean((state && post.dataset.state !== state) || (city && post.dataset.city !== city));
     if (!post.hidden) visible++;
   }
-  exploreLocationEmpty.hidden = visible > 0;
+  exploreLocationEmpty.hidden = visible > 0 || (!state && !city);
 }
 
 function updateExploreCities() {
   const state = exploreState.value;
-  const cities = exploreLocationPosts
+  const cities = exploreLocationPosts()
     .filter(post => !state || post.dataset.state === state)
     .map(post => post.dataset.city);
   setExploreLocationOptions(exploreCity, cities, 'All cities');
   filterExploreLocations();
 }
 
-setExploreLocationOptions(exploreState, exploreLocationPosts.map(post => post.dataset.state), 'All states');
+setExploreLocationOptions(exploreState, exploreLocationPosts().map(post => post.dataset.state), 'All states');
 exploreState.addEventListener('change', updateExploreCities);
 exploreCity.addEventListener('change', filterExploreLocations);
 updateExploreCities();
 
-for (const button of document.querySelectorAll('[data-map-location]')) {
-  button.addEventListener('click', () => {
-    const address = button.dataset.mapLocation;
-    const query = encodeURIComponent(address);
-    exploreMapAddress.textContent = address;
-    exploreMapFrame.title = `Google Maps preview for ${address}`;
-    exploreMapFrame.src = `https://maps.google.com/maps?q=${query}&z=16&output=embed`;
-    exploreMapLink.href = `https://www.google.com/maps/search/?api=1&query=${query}`;
-    exploreMap.showModal();
-  });
+function showExploreMap(address) {
+  const query = encodeURIComponent(address);
+  exploreMapAddress.textContent = address;
+  exploreMapFrame.title = 'Google Maps preview for ' + address;
+  exploreMapFrame.src = 'https://maps.google.com/maps?q=' + query + '&z=16&output=embed';
+  exploreMapLink.href = 'https://www.google.com/maps/search/?api=1&query=' + query;
+  exploreMap.showModal();
 }
 
 exploreMap.addEventListener('close', () => {
   exploreMapFrame.removeAttribute('src');
 });
-
-const feedbackTemplate = document.querySelector('#post-feedback-template');
-
-for (const post of document.querySelectorAll('[data-post-id]')) {
-  const key = `ebfk-public:feedback:${post.dataset.postId}`;
-  const feedback = feedbackTemplate.content.cloneNode(true);
-  const buttons = [...feedback.querySelectorAll('[data-reaction]')];
-  const confirm = buttons.find(button => button.dataset.reaction === 'confirm');
-  const review = buttons.find(button => button.dataset.reaction === 'review');
-  const share = feedback.querySelector('.share-post');
-  const shareLink = feedback.querySelector('.share-post-link');
-  const status = feedback.querySelector('.feedback-status');
-
-  function readFeedback() {
-    return JSON.parse(localStorage.getItem(key) ?? '{"reaction":null}');
-  }
-
-  function confirmationKey(email) {
-    return `${key}:confirmed:${email}`;
-  }
-
-  function renderFeedback(entry) {
-    const email = getSignedInAccountEmail();
-    const confirmed = Boolean(email && localStorage.getItem(confirmationKey(email)));
-    confirm.setAttribute('aria-pressed', String(confirmed));
-    confirm.setAttribute('aria-disabled', String(confirmed));
-    confirm.textContent = confirmed ? 'Confirmed' : 'I can confirm';
-    review.setAttribute('aria-pressed', String(entry.reaction === 'review'));
-  }
-
-  function saveFeedback(change, success) {
-    try {
-      const entry = readFeedback();
-      change(entry);
-      localStorage.setItem(key, JSON.stringify(entry));
-      renderFeedback(entry);
-      status.textContent = success;
-    } catch {
-      status.textContent = 'Feedback could not be saved in this browser.';
-    }
-  }
-
-  confirm.addEventListener('click', () => {
-    const email = getSignedInAccountEmail();
-    if (!email) {
-      showAccountPanel('login');
-      return;
-    }
-    try {
-      const accountKey = confirmationKey(email);
-      if (localStorage.getItem(accountKey)) return;
-      localStorage.setItem(accountKey, '1');
-      renderFeedback(readFeedback());
-      status.textContent = 'Confirmation saved in this browser.';
-    } catch {
-      status.textContent = 'Confirmation could not be saved in this browser.';
-    }
-  });
-
-  review.addEventListener('click', () => {
-    saveFeedback(entry => {
-      entry.reaction = entry.reaction === 'review' ? null : 'review';
-    }, 'Response updated in this browser.');
-  });
-
-  share.addEventListener('click', async () => {
-    shareLink.hidden = true;
-    status.textContent = '';
-    const url = new URL(location.href);
-    url.search = '';
-    url.hash = post.id;
-    if (!['http:', 'https:'].includes(url.protocol)) {
-      shareLink.value = `${location.pathname.split('/').pop() || 'city-problems.html'}${url.hash}`;
-      shareLink.hidden = false;
-      shareLink.select();
-      status.textContent = 'Local preview link. Host the site to share this post with others.';
-      return;
-    }
-
-    const title = post.querySelector('h3').textContent;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title, url: url.href });
-        return;
-      } catch (error) {
-        if (error.name === 'AbortError') return;
-      }
-    }
-
-    try {
-      await navigator.clipboard.writeText(url.href);
-      status.textContent = 'Post link copied.';
-    } catch {
-      shareLink.value = url.href;
-      shareLink.hidden = false;
-      shareLink.focus();
-      shareLink.select();
-      status.textContent = 'Copy the link to share this post.';
-    }
-  });
-
-  function refreshFeedback() {
-    try {
-      renderFeedback(readFeedback());
-    } catch {
-      status.textContent = 'Saved feedback is unavailable.';
-    }
-  }
-  refreshFeedback();
-  window.addEventListener('ebfk-account-change', refreshFeedback);
-  window.addEventListener('storage', event => {
-    if (!event.key || event.key === key || event.key === confirmationKey(getSignedInAccountEmail())) refreshFeedback();
-  });
-  post.append(feedback);
-}
 
 function setupExploreGallery(gallery) {
   const strip = gallery.querySelector('.post-slides');
@@ -213,26 +95,18 @@ const photoViewer = document.querySelector('#photo-viewer');
 const photoViewerStrip = photoViewer.querySelector('.post-slides');
 const photoViewerGallery = setupExploreGallery(photoViewer);
 
-for (const gallery of document.querySelectorAll('[data-gallery]')) {
-  setupExploreGallery(gallery);
-  const thumbnails = [...gallery.querySelectorAll('.photo-open')];
-  thumbnails.forEach((thumbnail, index) => {
-    thumbnail.addEventListener('click', () => {
-      const photos = thumbnails.map(button => {
-        const photo = button.querySelector('img').cloneNode(false);
-        photo.draggable = false;
-        return photo;
-      });
-      photoViewerStrip.replaceChildren(...photos);
-      photoViewer.showModal();
-      photoViewerGallery.showPhoto(index);
-    });
-  });
+function showExplorePhotos(photos,index) {
+  photoViewerStrip.replaceChildren(...photos.map(photo => {
+    const image = photo.cloneNode(false);
+    image.draggable = false;
+    return image;
+  }));
+  photoViewer.showModal();
+  photoViewerGallery.showPhoto(index);
 }
 
 if (sharedReportsEnabled) {
   const liveFeed = document.querySelector('#shared-explore-feed');
-  const sampleFeed = document.querySelector('#sample-explore-feed');
   const more = document.querySelector('#shared-feed-more');
   const status = document.querySelector('#shared-feed-status');
   const displayed = new Map();
@@ -245,10 +119,16 @@ if (sharedReportsEnabled) {
   const card = document.createElement('article');
     card.className = 'explore-post post-body';
     card.id = 'report-' + record.id;
+    card.dataset.city = record.city || '';
+    card.dataset.state = record.state || '';
   const title = document.createElement('h3');
   title.textContent = record.title;
-  const location = document.createElement('p');
-  location.textContent = [record.location, record.city, record.state, record.category].filter(Boolean).join(' · ');
+  const location = document.createElement('button');
+  location.type = 'button';
+  location.className = 'post-location';
+  const address = [record.location,record.city,record.state].filter(Boolean).join(', ');
+  location.textContent = address;
+  location.addEventListener('click', () => showExploreMap(address));
   const description = document.createElement('p');
   description.textContent = record.description;
   const badge = document.createElement('span');
@@ -260,6 +140,7 @@ if (sharedReportsEnabled) {
   risk.textContent = record.riskAssessment?.status === 'pending' ? 'Assessing risk' : (record.risk || 'Unrated');
   if (record.riskAssessment?.reason) risk.title = record.riskAssessment.reason;
   card.append(title, badge, risk, location, description);
+  const photos = [];
   for (const attachment of record.evidence ?? []) {
     const video = attachment.type.startsWith('video/');
     const media = document.createElement(video ? 'video' : 'img');
@@ -267,7 +148,18 @@ if (sharedReportsEnabled) {
     if (video) { media.controls = true; media.preload = 'metadata'; }
     else { media.alt = 'Report photo'; media.loading = 'lazy'; }
     media.style.cssText = 'width:min(100%,300px);max-height:200px;object-fit:contain;margin:.4rem';
-    card.append(media);
+    if (video) {
+      card.append(media);
+    } else {
+      const index=photos.push(media)-1;
+      const button=document.createElement('button');
+      button.type='button';
+      button.className='live-photo-button';
+      button.setAttribute('aria-label','Enlarge photo '+(index+1));
+      button.append(media);
+      button.addEventListener('click',()=>showExplorePhotos(photos,index));
+      card.append(button);
+    }
   }
     const like = document.createElement('button');
     like.type = 'button';
@@ -316,6 +208,25 @@ if (sharedReportsEnabled) {
       }
     });
     card.append(confirmReport);
+    const share = document.createElement('button');
+    share.type = 'button';
+    share.className = 'pill outline live-like';
+    share.textContent = 'Share Post';
+    share.addEventListener('click', async () => {
+      const url = new URL(location.href);
+      url.search = '';
+      url.hash = card.id;
+      try {
+        if (navigator.share) await navigator.share({title:record.title,url:url.href});
+        else {
+          await navigator.clipboard.writeText(url.href);
+          status.textContent = 'Post link copied.';
+        }
+      } catch (error) {
+        if (error.name !== 'AbortError') status.textContent = 'Unable to share this post. Open its link from the address bar after selecting the report.';
+      }
+    });
+    card.append(share);
     return card;
   }
 
@@ -351,12 +262,12 @@ if (sharedReportsEnabled) {
         }
         cursor = next;
       }
-      sampleFeed.hidden = true;
       liveFeed.hidden = !displayed.size;
       more.hidden = !cursor;
+      setExploreLocationOptions(exploreState, exploreLocationPosts().map(post => post.dataset.state), 'All states');
+      updateExploreCities();
       status.textContent = displayed.size ? '' : 'No reports have been posted yet.';
     } catch {
-      sampleFeed.hidden = true;
       status.textContent = 'Shared reports are unavailable right now.';
     } finally {
       busy = more.disabled = false;
@@ -387,7 +298,6 @@ if (sharedReportsEnabled) {
           liveFeed.prepend(linked.card);
         }
       }
-      sampleFeed.hidden = true;
       liveFeed.hidden = false;
       linked.card.scrollIntoView({ block: 'start' });
     } catch {
@@ -396,4 +306,6 @@ if (sharedReportsEnabled) {
   }
   loadExploreBatch().then(openLinkedReport);
   subscribeToReports(() => loadExploreBatch());
+} else {
+  document.querySelector('#shared-feed-status').textContent = 'Open this site through the project server to view reports.';
 }
