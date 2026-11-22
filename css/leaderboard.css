@@ -139,7 +139,8 @@ body.leaderboard-active {
   font-weight: 700;
 }
 .rank-columns span:first-child { text-align: center; }
-.rank-results { max-height: 62dvh; overflow: auto; scrollbar-color: #74bb48 #082218; }
+.rank-results { max-height: 62dvh; overflow: auto; scrollbar-width: none; }
+.rank-results::-webkit-scrollbar { display: none; }
 #ranking ol { list-style: none; margin: 0; padding: 0 .25rem 0 0; gap: .35rem; }
 #ranking li { padding: 0; background: transparent; }
 .rank-results button {
@@ -226,3 +227,8 @@ body.leaderboard-active {
   .rank-layout { grid-template-columns: 1fr; }
   .rank-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.rank-regions { margin-bottom: .85rem; }
+.rank-regions[hidden] { display: none; }
+#rank-region-list { display: grid; gap: .35rem; max-height: 17rem; overflow-y: auto; margin: 0; padding-inline-start: 1.6rem; }
+#rank-region-list li { padding: .35rem .5rem; }
+#rank-region-list li span { display: block; color: var(--muted-dark-surface, #bed2c0); font-size: .85rem; }

@@ -1,0 +1,145 @@
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { GridFSBucket } from 'mongodb';
+import { communityStore } from './community-mongo.mjs';
+
+const key = value => value?.trim().toLowerCase() || '';
+const riskLevels = ['Unrated','Low','Medium','High','Critical'];
+let connecting;
+
+export function getReportStore() {
+  connecting ??= communityStore().then(async ({db}) => {
+    const reports = db.collection('reports');
+    const likes = db.collection('reportLikes');
+    const counters = db.collection('counters');
+    const bucket = new GridFSBucket(db,{bucketName:'reportMedia'});
+    await Promise.all([
+      reports.createIndex({verified:-1,_id:-1}),
+      reports.createIndex({cityKey:1,stateKey:1,riskLevel:-1,likeCount:-1,_id:-1}),
+      reports.createIndex({category:1,'coordinates.lat':1}),
+      reports.createIndex({'riskAssessment.status':1,_id:1}),
+      likes.createIndex({reportId:1,visitor:1},{unique:true})
+    ]);
+    const allocate = async name => (await counters.findOneAndUpdate(
+      {_id:name},{$inc:{value:1}},{upsert:true,returnDocument:'after'}
+    )).value;
+    let writer = Promise.resolve();
+    function serialize(operation) {
+      const job = writer.then(operation);
+      writer = job.catch(() => {});
+      return job;
+    }
+    function publicReport(record, visitor) {
+      const {_id, cityKey, stateKey, verified, riskLevel, ...rest} = record;
+      rest.evidence = rest.evidence.map(({type,url})=>({type,url}));
+      rest.liked = Boolean(visitor && visitor.has(_id));
+      return {id:_id,...rest};
+    }
+    async function expose(rows, visitor) {
+      const ids = visitor && rows.length
+        ? new Set(await likes.distinct('reportId',{visitor,reportId:{$in:rows.map(row=>row._id)}}))
+        : undefined;
+      return rows.map(row=>publicReport(row,ids));
+    }
+    return {
+      async ping() { await db.command({ping:1}); },
+      async exists(id) { return Boolean(await reports.findOne({_id:id},{projection:{_id:1}})); },
+      async get(id,visitor) {
+        const report=await reports.findOne({_id:id});
+        return report ? (await expose([report],visitor))[0] : null;
+      },
+      async all(visitor) { return expose(await reports.find().sort({_id:-1}).toArray(),visitor); },
+      async feed(tier,id,visitor) {
+        const rows=await reports.find({$or:[{verified:{$lt:tier}},{verified:tier,_id:{$lt:id}}]})
+          .sort({verified:-1,_id:-1}).limit(7).toArray();
+        const page=rows.slice(0,6), last=page.at(-1);
+        return {items:await expose(page,visitor),next:rows.length>6 ? last.verified+':'+last._id : null};
+      },
+      async topics(city,state,visitor) {
+        const rows=await reports.find({cityKey:key(city),stateKey:key(state)})
+          .sort({riskLevel:-1,likeCount:-1,_id:-1}).limit(10).toArray();
+        return expose(rows,visitor);
+      },
+      async toggleLike(id,visitor) {
+        return serialize(async()=>{
+          if (!await reports.findOne({_id:id},{projection:{_id:1}})) return null;
+          const filter={reportId:id,visitor};
+          const removed=await likes.deleteOne(filter);
+          if (!removed.deletedCount) await likes.updateOne(filter,{$setOnInsert:filter},{upsert:true});
+          const likeCount=await likes.countDocuments({reportId:id});
+          const row=await reports.findOneAndUpdate({_id:id},{$set:{likeCount}},{returnDocument:'after'});
+          return (await expose([row],visitor))[0];
+        });
+      },
+      async media(id) {
+        const file=await bucket.find({_id:id}).next();
+        return file && {length:file.length,type:file.metadata.type,open:options=>bucket.openDownloadStream(id,options)};
+      },
+      async pendingRisk() {
+        return reports.findOne({'riskAssessment.status':'pending'},{sort:{_id:1}});
+      },
+      async riskPhotos(report) {
+        const photos=[];
+        for (const evidence of report.evidence.filter(file=>['image/jpeg','image/png','image/webp'].includes(file.type)).slice(0,4)) {
+          const id=Number(evidence.url.split('/').pop());
+          const file=await bucket.find({_id:id,length:{$lte:8*1024*1024}}).next();
+          if (!file) continue;
+          const chunks=[];
+          for await(const chunk of bucket.openDownloadStream(id)) chunks.push(chunk);
+          photos.push({type:file.metadata.type,content:Buffer.concat(chunks)});
+        }
+        return photos;
+      },
+      async saveRisk(report,result) {
+        const saved=await reports.updateOne({_id:report._id,evidence:report.evidence},{
+          $set:{risk:result.risk,riskLevel:Math.max(0,riskLevels.indexOf(result.risk)),riskAssessment:{status:result.status,reason:result.reason}}
+        });
+        return Boolean(saved.modifiedCount);
+      },
+      save(record,files,assess) {
+        return serialize(async()=>{
+          const candidates=record.coordinates ? await reports.find({
+            category:record.category,'coordinates.lat':{$gte:record.coordinates.lat-.002,$lte:record.coordinates.lat+.002},
+            'evidence.hash':{$in:files.map(file=>file.hash)}
+          }).sort({_id:-1}).limit(100).toArray() : [];
+          const match=candidates.find(candidate=>{
+            const lat=(record.coordinates.lat-candidate.coordinates.lat)*111195;
+            const lon=(record.coordinates.lon-candidate.coordinates.lon)*111195*Math.cos(record.coordinates.lat*Math.PI/180);
+            return Math.hypot(lat,lon)<=150;
+          });
+          const id=match?._id ?? await allocate('reports');
+          const seen=new Set((match?.evidence ?? []).map(file=>file.hash));
+          const evidence=[];
+          const uploaded=[];
+          try {
+            for (const file of files) {
+              if (seen.has(file.hash)) continue;
+              if ((match?.evidence.length ?? 0)+evidence.length>=20) break;
+              seen.add(file.hash);
+              const mediaId=await allocate('media');
+              uploaded.push(mediaId);
+              await pipeline(Readable.from([file.content]),bucket.openUploadStreamWithId(mediaId,String(mediaId),{metadata:{type:file.type}}));
+              evidence.push({type:file.type,url:'/api/media/'+mediaId,hash:file.hash});
+            }
+            if (match) {
+              const update={$inc:{reportCount:1}};
+              if (evidence.length) {
+                update.$push={evidence:{$each:evidence}};
+                if (assess) update.$set={riskAssessment:{status:'pending'}};
+              }
+              await reports.updateOne({_id:id},update);
+            } else {
+              await reports.insertOne({_id:id,...record,evidence,reportCount:1,likeCount:0,riskLevel:0,
+                cityKey:key(record.city),stateKey:key(record.state),verified:Number(record.verification.status==='verified')});
+            }
+            return {id,merged:Boolean(match)};
+          } catch (error) {
+            await Promise.allSettled(uploaded.map(id=>bucket.delete(id)));
+            throw error;
+          }
+        });
+      }
+    };
+  }).catch(error=>{connecting=undefined;throw error;});
+  return connecting;
+}

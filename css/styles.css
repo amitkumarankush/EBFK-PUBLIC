@@ -23,7 +23,26 @@
   --surface-shadow: 0 8px 24px #142b1d12;
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+*::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+html, body {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
 body { margin: 0; }
 button, input, textarea, select { font: inherit; }
 button { cursor: pointer; }
@@ -33,14 +52,17 @@ i[data-icon] { display: inline-flex; width: 1.25em; height: 1.25em; flex: none; 
 i svg { width: 100%; height: 100%; }
 
 .site-header {
-  position: relative;
-  z-index: 2;
+  position: sticky;
+  top: 0;
+  z-index: 100;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 0 clamp(.65rem, 2.5vw, 2.5rem);
   padding: .2rem clamp(.85rem, 2.5vw, 2.5rem) .62rem;
   background: linear-gradient(110deg, var(--frame-surface), #163429 60%, var(--frame-surface));
+  box-shadow: 0 4px 20px #000c06a0;
+  backdrop-filter: blur(8px);
 }
 .site-header::after {
   content: '';
@@ -205,6 +227,51 @@ form input, form select, form textarea { width: 100%; min-width: 0; border: 1px 
 #ranking li { padding: .5rem; background: #e0f5d8; border-radius: .35rem; }
 #saved-suggestions { padding-inline-start: 1.4rem; overflow-wrap: anywhere; }
 #saved-suggestions li + li { margin-top: .45rem; }
+
+#suggestion-dialog {
+  color-scheme: dark;
+  background: radial-gradient(ellipse at top left, #0e2d1d, #051a10 85%), #051a10;
+  border: 1px solid #366d42;
+  border-radius: var(--radius-card);
+  color: var(--text-dark-surface);
+  box-shadow: 0 16px 44px #001208bb, inset 0 0 1.2rem #56d62810;
+}
+#suggestion-dialog .close {
+  color: #bed2c0;
+  transition: color .2s;
+}
+#suggestion-dialog .close:hover {
+  color: #f1ffe9;
+}
+#suggestion-dialog h2 {
+  color: #c6ff71;
+  font-size: 1.35rem;
+}
+#suggestion-dialog p {
+  color: #bed2c0;
+}
+#suggestion-dialog label {
+  color: #f1ffe9;
+  font-weight: 700;
+}
+#suggestion-dialog textarea {
+  border: 1px solid #366d42;
+  border-radius: var(--radius-control);
+  background: #092618;
+  color: #f1ffe9;
+  padding: .65rem;
+}
+#suggestion-dialog textarea:focus-visible {
+  outline: 2px solid #aef653;
+  outline-offset: 2px;
+}
+#suggestion-dialog .form-status {
+  color: #aef653;
+}
+#suggestion-dialog #saved-suggestions li {
+  color: #d7e9d9;
+}
+
 #notice:not(:empty) { position: fixed; z-index: 4; bottom: 1rem; left: 50%; transform: translateX(-50%); border-radius: 1rem; padding: .7rem 1.1rem; background: #d8ff77; color: #102500; font-weight: 700; }
 
 @keyframes enter { from { opacity: 0; translate: 0 12px; } to { opacity: 1; translate: 0 0; } }
@@ -239,3 +306,265 @@ form input, form select, form textarea { width: 100%; min-width: 0; border: 1px 
 }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ==========================================================================
+   EBFK-PUBLIC — Universal Custom Dropdown Theme
+   Applied consistently across all pages, forms, and filters
+   ========================================================================== */
+
+/* Native select fallback styling (when custom dropdown is not yet active) */
+select:not(.ebfk-native-hidden) {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-color: #082619;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23aef653' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right .75rem center;
+  background-size: 15px 15px;
+  color: #f1ffe9;
+  border: 1px solid #366d42;
+  border-radius: var(--radius-control, .65rem);
+  padding: .5rem 2.2rem .5rem .85rem;
+  font-family: inherit;
+  font-size: .88rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+
+select:not(.ebfk-native-hidden):hover {
+  border-color: #aef653;
+}
+
+select:not(.ebfk-native-hidden):focus-visible {
+  outline: 2px solid #aef653;
+  outline-offset: 2px;
+}
+
+select:not(.ebfk-native-hidden) option {
+  background-color: #082619;
+  color: #f1ffe9;
+  padding: .5rem;
+}
+
+/* Visually hidden native select when enhanced by ebfk-custom-select */
+select.ebfk-native-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Custom Dropdown Container */
+.ebfk-custom-select {
+  position: relative;
+  display: inline-block;
+  min-width: 140px;
+  font-family: inherit;
+  font-size: .88rem;
+  color: #f1ffe9;
+  vertical-align: middle;
+}
+
+/* Trigger Button */
+.ebfk-select-trigger {
+  width: 100%;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .65rem;
+  padding: .45rem .85rem;
+  background: #082619;
+  color: #f1ffe9;
+  border: 1px solid #366d42;
+  border-radius: var(--radius-control, .65rem);
+  font-family: inherit;
+  font-size: .88rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  user-select: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  transition: border-color .2s ease, box-shadow .2s ease, background-color .2s ease;
+}
+
+.ebfk-select-trigger:hover {
+  border-color: #aef653;
+  background: #0c3321;
+}
+
+.ebfk-select-trigger:focus-visible,
+.ebfk-select-trigger.is-open {
+  outline: none;
+  border-color: #aef653;
+  box-shadow: 0 0 0 2px rgba(174, 246, 83, 0.28), 0 4px 14px rgba(0, 0, 0, 0.35);
+  background: #0c3321;
+}
+
+.ebfk-select-label {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Arrow indicator: Downward ⌄ when closed, Upward ⌃ when open */
+.ebfk-select-arrow {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  color: #aef653;
+  margin-inline-start: auto;
+  pointer-events: none;
+  transform: rotate(0deg);
+  transition: transform .25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.ebfk-select-arrow svg {
+  width: 100%;
+  height: 100%;
+  stroke: currentColor;
+  stroke-width: 2.3;
+}
+
+/* Rotate arrow 180° when dropdown is open to point upward ⌃ */
+.ebfk-select-trigger.is-open .ebfk-select-arrow {
+  transform: rotate(180deg);
+}
+
+/* Options Menu Popup */
+.ebfk-select-menu {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  min-width: 100%;
+  width: max-content;
+  max-width: min(320px, 90vw);
+  max-height: 250px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: #082619;
+  border: 1px solid #366d42;
+  border-radius: var(--radius-control, .65rem);
+  box-shadow: 0 12px 32px rgba(0, 12, 6, 0.92), 0 4px 16px rgba(0, 0, 0, 0.6);
+  z-index: 1050;
+  padding: .35rem;
+  scrollbar-width: thin;
+  scrollbar-color: #366d42 #082619;
+}
+
+.ebfk-select-menu[hidden] {
+  display: none !important;
+}
+
+/* Smart upward positioning */
+.ebfk-select-menu.opens-up {
+  top: auto;
+  bottom: calc(100% + 5px);
+}
+
+/* Smart right-alignment when near right edge */
+.ebfk-select-menu.align-right {
+  left: auto;
+  right: 0;
+}
+
+/* Dropdown Option Items */
+.ebfk-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .5rem .75rem;
+  border-radius: .45rem;
+  color: #f1ffe9;
+  font-size: .86rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+
+.ebfk-select-option:hover,
+.ebfk-select-option.is-focused {
+  background: #123e24;
+  color: #ffffff;
+}
+
+.ebfk-select-option.is-selected {
+  background: #174826;
+  color: #aef653;
+  font-weight: 700;
+}
+
+.ebfk-select-check {
+  display: none;
+  font-size: .85rem;
+  font-weight: 700;
+  color: #aef653;
+}
+
+.ebfk-select-option.is-selected .ebfk-select-check {
+  display: inline-block;
+}
+
+.ebfk-option-text {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Page-specific Context Overrides */
+
+/* Form / Modal full-width inputs */
+.form-group .ebfk-custom-select,
+.opinion-form-grid .ebfk-custom-select {
+  width: 100%;
+  display: block;
+}
+
+/* Explore page (City Problems) location filters */
+.explore-location-filters .ebfk-custom-select {
+  min-width: 8.5rem;
+}
+
+/* Leaderboard category pill embedding */
+.rank-category-pill {
+  position: relative;
+}
+.rank-category-pill .ebfk-custom-select {
+  min-width: 140px;
+}
+.rank-category-pill .ebfk-select-trigger {
+  min-height: auto;
+  padding: 0 .25rem;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  box-shadow: none;
+  color: inherit;
+}
+.rank-category-pill .ebfk-select-trigger:hover,
+.rank-category-pill .ebfk-select-trigger.is-open {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.rank-category-pill .ebfk-select-menu {
+  left: auto;
+  right: 0;
+  min-width: 180px;
+}

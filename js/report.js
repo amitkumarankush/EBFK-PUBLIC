@@ -77,9 +77,19 @@ function showReportMap() {
     alt: 'Problem location pin. Use the arrow keys to move it.'
   }).addTo(locationMap);
 
+  let pinMoveTimeout;
   function movePin(position) {
     locationPin.setLatLng(position);
-    locationStatus.textContent = 'Pin moved. Confirm the new location.';
+    confirmLocation.disabled = false;
+    reportFields.coordinates.value = position.lat.toFixed(6) + ', ' + position.lng.toFixed(6);
+    if (locationAccuracyCircle) {
+      locationAccuracyCircle.setLatLng(position);
+    }
+    locationStatus.textContent = 'Pin moved. Resolving address…';
+    clearTimeout(pinMoveTimeout);
+    pinMoveTimeout = setTimeout(() => {
+      namePinnedLocation({ lat: position.lat, lon: position.lng });
+    }, 450);
   }
 
   locationMap.on('click', event => movePin(event.latlng));
@@ -141,28 +151,84 @@ function clearLocationSearch() {
   locationResults.hidden = true;
 }
 
-async function namePinnedLocation({ lat, lon }) {
+let locationAccuracyCircle = null;
+
+async function reverseGeocode(lat, lon, signal) {
+  // 1. Try Photon first (fast OpenStreetMap index)
+  try {
+    const params = new URLSearchParams({ lat, lon, limit: '1' });
+    const resp = await fetch('https://photon.komoot.io/reverse?' + params, { signal });
+    if (resp.ok) {
+      const data = await resp.json();
+      const props = data.features?.[0]?.properties;
+      if (props && (props.name || props.street || props.district || props.city)) {
+        const placeName = [props.name, props.street].filter(Boolean).join(', ') || props.district || props.city;
+        return {
+          name: placeName,
+          city: props.city || props.county || props.district || '',
+          state: props.state || ''
+        };
+      }
+    }
+  } catch {}
+
+  // 2. Fallback to OpenStreetMap Nominatim reverse geocode
+  try {
+    const resp = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&zoom=18&addressdetails=1`, {
+      signal,
+      headers: { 'Accept-Language': 'en' }
+    });
+    if (resp.ok) {
+      const data = await resp.json();
+      const addr = data.address || {};
+      const streetPart = addr.road || addr.suburb || addr.neighbourhood || addr.residential || addr.amenity || data.name;
+      const cityPart = addr.city || addr.town || addr.village || addr.county || addr.city_district || '';
+      const statePart = addr.state || '';
+      return {
+        name: streetPart || data.display_name?.split(',')[0] || 'Pinned location',
+        city: cityPart,
+        state: statePart
+      };
+    }
+  } catch {}
+
+  return null;
+}
+
+async function namePinnedLocation({ lat, lon, accuracy }) {
   clearLocationSearch();
   reportFields.coordinates.value = lat.toFixed(6) + ', ' + lon.toFixed(6);
-  reportFields.location.value = 'Pinned location';
-  reportFields.city.value = '';
-  reportFields.state.value = '';
 
   const request = new AbortController();
   locationSearchRequest = request;
   try {
-    const params = new URLSearchParams({ lat, lon, limit: '1' });
-    const response = await fetch('https://photon.komoot.io/reverse?' + params, { signal: request.signal });
-    if (!response.ok) return;
-    const { features } = await response.json();
+    const info = await reverseGeocode(lat, lon, request.signal);
     if (locationSearchRequest !== request) return;
 
-    const { name, street, district, city, state } = features?.[0]?.properties ?? {};
-    reportFields.location.value = (name || street || district || city || 'Pinned location').slice(0, reportFields.location.maxLength);
-    reportFields.city.value = (city || '').slice(0, reportFields.city.maxLength);
-    reportFields.state.value = (state || '').slice(0, reportFields.state.maxLength);
+    if (info) {
+      reportFields.location.value = info.name.slice(0, reportFields.location.maxLength);
+      if (info.city) reportFields.city.value = info.city.slice(0, reportFields.city.maxLength);
+      if (info.state) reportFields.state.value = info.state.slice(0, reportFields.state.maxLength);
+
+      let accuracyNote = '';
+      if (accuracy != null) {
+        if (accuracy < 100) {
+          accuracyNote = ` (GPS ±${Math.round(accuracy)}m)`;
+        } else if (accuracy < 2000) {
+          accuracyNote = ` (Wi-Fi ±${Math.round(accuracy)}m)`;
+        } else {
+          accuracyNote = ` (ISP IP ±${(accuracy / 1000).toFixed(1)}km — drag pin to exact spot)`;
+        }
+      }
+      locationStatus.textContent = `Location set: ${info.name}${info.city ? ', ' + info.city : ''}${accuracyNote}. Drag pin or search to fine-tune.`;
+    } else {
+      reportFields.location.value = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+      locationStatus.textContent = 'Coordinates pinned. Drag pin to adjust or search location.';
+    }
   } catch {
-    // The saved coordinates still identify the pin when place lookup is unavailable.
+    if (locationSearchRequest === request) {
+      reportFields.location.value = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+    }
   } finally {
     if (locationSearchRequest === request) locationSearchRequest = undefined;
   }
@@ -175,20 +241,38 @@ function selectLocation(label, coordinates, city, state) {
   reportFields.city.value = (city || '').slice(0, reportFields.city.maxLength);
   reportFields.state.value = (state || '').slice(0, reportFields.state.maxLength);
   centerReportMap(coordinates);
-  locationStatus.textContent = 'Location selected. Drag the pin to adjust it.';
+  confirmLocation.disabled = false;
+  if (locationAccuracyCircle) {
+    locationAccuracyCircle.remove();
+    locationAccuracyCircle = null;
+  }
+  locationStatus.textContent = 'Location selected: ' + label + '. Drag pin on map to fine-tune.';
   reportFields.location.focus();
 }
 
-async function searchReportLocation() {
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+let locationSearchDebounce;
+
+async function searchReportLocation(options = {}) {
+  const isLive = Boolean(options.isLive);
   const query = reportFields.location.value.trim();
-  if (query.length < 3) {
-    locationStatus.textContent = 'Enter a street, landmark, or city to search.';
+  if (query.length < 2) {
+    clearLocationSearch();
+    if (!isLive) {
+      locationStatus.textContent = 'Enter a street, landmark, or city in India to search.';
+    }
     return;
   }
 
-  clearLocationSearch();
   const coordinates = parseReportCoordinates(query);
   if (coordinates) {
+    clearLocationSearch();
     centerReportMap(coordinates);
     namePinnedLocation(coordinates);
     locationStatus.textContent = 'Pin location selected.';
@@ -197,36 +281,106 @@ async function searchReportLocation() {
 
   const request = new AbortController();
   locationSearchRequest = request;
-  locationStatus.textContent = 'Searching for locations…';
+  locationStatus.textContent = isLive ? 'Searching places in India…' : 'Searching for locations in India…';
   try {
-    const params = new URLSearchParams({ q: query, limit: '5' });
-    const response = await fetch('https://photon.komoot.io/api/?' + params, { signal: request.signal });
-    if (!response.ok) throw new Error('Location search failed');
-    const { features } = await response.json();
+    let items = [];
+
+    // 1. Nominatim with strict countrycodes=in (highest accuracy for India addresses)
+    try {
+      const params = new URLSearchParams({
+        q: query,
+        countrycodes: 'in', // Strictly India!
+        format: 'json',
+        limit: '6',
+        addressdetails: '1'
+      });
+      const resp = await fetch('https://nominatim.openstreetmap.org/search?' + params, {
+        signal: request.signal,
+        headers: { 'Accept-Language': 'en' }
+      });
+      if (resp.ok) {
+        const nomData = await resp.json();
+        for (const item of (nomData || [])) {
+          const lat = parseFloat(item.lat);
+          const lon = parseFloat(item.lon);
+          const position = parseReportCoordinates(lat + ', ' + lon);
+          const addr = item.address || {};
+          const country = (addr.country || '').toLowerCase();
+          if (country && country !== 'india') continue; // Strictly India!
+
+          const city = addr.city || addr.town || addr.village || addr.county || '';
+          const state = addr.state || '';
+          const street = addr.road || addr.suburb || addr.neighbourhood || '';
+          const name = street || item.name || item.display_name?.split(',')[0];
+          if (position && item.display_name) {
+            items.push({ label: item.display_name, name, position, city, state });
+          }
+        }
+      }
+    } catch {}
+
+    // 2. Fallback to Photon if Nominatim returned fewer than 3 results, strictly filtering for India
+    if (items.length < 3) {
+      try {
+        const params = new URLSearchParams({ q: query, limit: '10' });
+        const response = await fetch('https://photon.komoot.io/api/?' + params, { signal: request.signal });
+        if (response.ok) {
+          const { features } = await response.json();
+          for (const feature of (features || [])) {
+            if (feature.geometry?.type !== 'Point') continue;
+            const countryCode = (feature.properties?.countrycode || '').toUpperCase();
+            const countryName = (feature.properties?.country || '').toLowerCase();
+            // Strictly exclude any result outside India!
+            if (countryCode !== 'IN' && countryName !== 'india') continue;
+
+            const [lon, lat] = feature.geometry.coordinates;
+            const position = parseReportCoordinates(lat + ', ' + lon);
+            const { name, street, housenumber, city, state, postcode, country } = feature.properties || {};
+            const address = [housenumber, street].filter(Boolean).join(' ');
+            const label = [...new Set([name, address, city, state, postcode, country].filter(Boolean))].join(', ');
+            if (position && label) {
+              items.push({ label, name: name || street || city || label, position, city: city || '', state: state || '' });
+            }
+          }
+        }
+      } catch {}
+    }
+
     if (locationSearchRequest !== request) return;
 
-    for (const feature of features) {
-      if (feature.geometry?.type !== 'Point') continue;
-      const [lon, lat] = feature.geometry.coordinates;
-      const position = parseReportCoordinates(lat + ', ' + lon);
-      const { name, street, housenumber, city, state, postcode, country } = feature.properties;
-      const address = [housenumber, street].filter(Boolean).join(' ');
-      const label = [...new Set([name, address, city, state, postcode, country].filter(Boolean))].join(', ');
-      if (!position || !label) continue;
-      const item = document.createElement('li');
+    // Deduplicate items by approximate position
+    const seen = new Set();
+    const uniqueItems = items.filter(it => {
+      const key = `${it.position.lat.toFixed(3)},${it.position.lon.toFixed(3)}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+
+    locationResults.replaceChildren();
+
+    for (const it of uniqueItems.slice(0, 6)) {
+      const li = document.createElement('li');
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = label;
-      button.addEventListener('click', () => selectLocation(name || street || city || state || country || label, position, city, state));
-      item.append(button);
-      locationResults.append(item);
+      button.innerHTML = `<span aria-hidden="true" style="color:#aef653; flex:none;">📍</span> <span>${escapeHtml(it.label)}</span>`;
+      button.addEventListener('click', () => {
+        selectLocation(it.name, it.position, it.city, it.state);
+        clearLocationSearch();
+      });
+      li.append(button);
+      locationResults.append(li);
     }
 
     locationResults.hidden = !locationResults.childElementCount;
-    locationStatus.textContent = locationResults.hidden
-      ? 'No matches. Try adding a city or a nearby landmark.'
-      : 'Choose a matching location.';
-    locationResults.querySelector('button')?.focus();
+    if (locationResults.childElementCount > 0) {
+      locationStatus.textContent = `${locationResults.childElementCount} locations found in India. Tap to select.`;
+      if (!isLive) {
+        locationResults.querySelector('button')?.focus();
+      }
+    } else {
+      locationStatus.textContent = 'No matching Indian location found. Try adding a city or landmark.';
+    }
   } catch {
     if (locationSearchRequest === request) {
       locationStatus.textContent = 'Location search is unavailable. You can still set the pin on the map.';
@@ -236,15 +390,74 @@ async function searchReportLocation() {
   }
 }
 
-searchLocation.addEventListener('click', searchReportLocation);
-reportFields.location.addEventListener('keydown', event => {
-  if (event.key !== 'Enter' || event.isComposing) return;
-  event.preventDefault();
-  searchReportLocation();
-});
+searchLocation.addEventListener('click', () => searchReportLocation({ isLive: false }));
+
 reportFields.location.addEventListener('input', () => {
-  clearLocationSearch();
-  locationStatus.textContent = '';
+  clearTimeout(locationSearchDebounce);
+  const query = reportFields.location.value.trim();
+  if (query.length < 2) {
+    clearLocationSearch();
+    locationStatus.textContent = '';
+    return;
+  }
+  locationSearchDebounce = setTimeout(() => {
+    searchReportLocation({ isLive: true });
+  }, 280);
+});
+
+reportFields.location.addEventListener('keydown', event => {
+  if (event.key === 'ArrowDown') {
+    if (!locationResults.hidden && locationResults.firstElementChild) {
+      event.preventDefault();
+      locationResults.querySelector('button')?.focus();
+    }
+  } else if (event.key === 'Escape') {
+    locationResults.hidden = true;
+  } else if (event.key === 'Enter') {
+    if (event.isComposing) return;
+    event.preventDefault();
+    clearTimeout(locationSearchDebounce);
+    if (!locationResults.hidden && locationResults.firstElementChild) {
+      locationResults.querySelector('button')?.click();
+    } else {
+      searchReportLocation({ isLive: false });
+    }
+  }
+});
+
+reportFields.location.addEventListener('focus', () => {
+  if (locationResults.childElementCount > 0 && reportFields.location.value.trim().length >= 2) {
+    locationResults.hidden = false;
+  }
+});
+
+document.addEventListener('click', event => {
+  if (!event.target.closest('.report-location') && !event.target.closest('#report-location-results')) {
+    locationResults.hidden = true;
+  }
+});
+
+locationResults.addEventListener('keydown', event => {
+  const currentBtn = event.target.closest('button');
+  if (!currentBtn) return;
+  const allBtns = Array.from(locationResults.querySelectorAll('button'));
+  const currentIndex = allBtns.indexOf(currentBtn);
+
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    const next = allBtns[(currentIndex + 1) % allBtns.length];
+    next?.focus();
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (currentIndex === 0) {
+      reportFields.location.focus();
+    } else {
+      allBtns[currentIndex - 1]?.focus();
+    }
+  } else if (event.key === 'Escape') {
+    locationResults.hidden = true;
+    reportFields.location.focus();
+  }
 });
 
 editLocation.addEventListener('click', () => {
@@ -252,28 +465,106 @@ editLocation.addEventListener('click', () => {
   if (!locationFields.hidden) reportFields.location.focus();
 });
 
+function applyCurrentPosition(coords) {
+  const lat = coords.latitude;
+  const lon = coords.longitude;
+  const accuracy = coords.accuracy || 100;
+  const center = [lat, lon];
+
+  // Set pin position
+  locationPin?.setLatLng(center);
+
+  // Update or create accuracy circle
+  if (locationAccuracyCircle) {
+    locationAccuracyCircle.setLatLng(center).setRadius(accuracy);
+  } else if (locationMap) {
+    locationAccuracyCircle = L.circle(center, {
+      radius: accuracy,
+      color: '#aef653',
+      fillColor: '#aef653',
+      fillOpacity: 0.15,
+      weight: 1.5
+    }).addTo(locationMap);
+  }
+
+  // Smart Zoom based on accuracy
+  let targetZoom = 18;
+  if (accuracy > 10000) targetZoom = 12;
+  else if (accuracy > 3000) targetZoom = 13;
+  else if (accuracy > 1000) targetZoom = 15;
+  else if (accuracy > 250) targetZoom = 16;
+  else if (accuracy > 80) targetZoom = 17;
+
+  if (locationMap) {
+    locationMap.setView(center, targetZoom, {
+      animate: !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    });
+  }
+
+  confirmLocation.disabled = false;
+  namePinnedLocation({ lat, lon, accuracy });
+}
+
+function handleLocationError(error) {
+  locateButton.disabled = false;
+  locateButton.classList.remove('is-locating');
+  let message = 'Location access is unavailable.';
+  if (error) {
+    switch (error.code) {
+      case 1: // PERMISSION_DENIED
+        message = 'Location permission was denied. Click the lock / tune icon in your browser address bar to allow location access.';
+        break;
+      case 2: // POSITION_UNAVAILABLE
+        message = 'Location signal unavailable. On desktop/laptop, make sure Wi-Fi or Windows Location is enabled, or search your street manually.';
+        break;
+      case 3: // TIMEOUT
+        message = 'Location detection timed out. Please try again or search your street/colony in the box above.';
+        break;
+      default:
+        message = error.message || 'Could not determine location.';
+    }
+  }
+  locationStatus.textContent = message;
+}
+
 locateButton.addEventListener('click', () => {
   if (!navigator.geolocation) {
-    locationStatus.textContent = 'Location access is unavailable. Enter coordinates under Edit Location.';
+    locationStatus.textContent = 'Geolocation is not supported by your browser. Enter coordinates under Edit Location.';
     return;
   }
   clearLocationSearch();
   locateButton.disabled = true;
-  locationStatus.textContent = 'Finding your location…';
-  navigator.geolocation.getCurrentPosition(({ coords }) => {
-    locateButton.disabled = false;
-    namePinnedLocation({ lat: coords.latitude, lon: coords.longitude });
-    locationStatus.textContent = 'Current location found. Drag the pin to adjust it.';
-    const center = [coords.latitude, coords.longitude];
-    locationPin?.setLatLng(center);
-    if (locationMap) {
-      const zoom = Math.max(locationMap.getZoom(), 18);
-      locationMap.setView(center, zoom, { animate: !window.matchMedia('(prefers-reduced-motion: reduce)').matches });
-    }
-  }, () => {
-    locateButton.disabled = false;
-    locationStatus.textContent = 'Location access is unavailable. Enter coordinates under Edit Location.';
-  }, { enableHighAccuracy: true, timeout: 10000 });
+  locateButton.classList.add('is-locating');
+  locationStatus.textContent = 'Detecting current location via GPS / Wi-Fi…';
+
+  // Step 1: Attempt high accuracy (GPS / Wi-Fi triangulation)
+  navigator.geolocation.getCurrentPosition(
+    position => {
+      locateButton.disabled = false;
+      locateButton.classList.remove('is-locating');
+      applyCurrentPosition(position.coords);
+    },
+    error => {
+      // Step 2: Fallback to network/cell location if high accuracy timed out or failed
+      if (error && (error.code === 3 || error.code === 2)) {
+        locationStatus.textContent = 'GPS signal took too long. Retrying with network/Wi-Fi positioning…';
+        navigator.geolocation.getCurrentPosition(
+          fallbackPos => {
+            locateButton.disabled = false;
+            locateButton.classList.remove('is-locating');
+            applyCurrentPosition(fallbackPos.coords);
+          },
+          fallbackErr => {
+            handleLocationError(fallbackErr);
+          },
+          { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 }
+        );
+      } else {
+        handleLocationError(error);
+      }
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+  );
 });
 
 function renderTags() {
@@ -395,7 +686,9 @@ reportForm.addEventListener('submit', async event => {
   const fieldsets = [...reportForm.querySelectorAll('fieldset')];
   fieldsets.forEach(fieldset => { fieldset.disabled = true; });
   try {
-    await useReports('readwrite', store => store.add(record));
+    let publication;
+    if (sharedReportsEnabled) publication = await saveSharedReport(record);
+    else await useReports('readwrite', store => store.add(record));
     reportForm.reset();
     clearLocationSearch();
     reportFields.title.value = '';
@@ -412,7 +705,13 @@ reportForm.addEventListener('submit', async event => {
     renderTags();
     updateDescriptionCount();
     centerReportMap(null);
-    reportStatus.textContent = 'Report saved in this browser.';
+    reportStatus.textContent = publication?.merged ? 'Your report was merged with an existing report for the same issue. ' : sharedReportsEnabled ? 'Report published to Explore.' : 'Report saved in this browser.';
+    if (publication?.merged) {
+      const link = document.createElement('a');
+      link.href = 'explore.html#report-' + publication.id;
+      link.textContent = 'View the combined report';
+      reportStatus.append(link);
+    }
   } catch {
     reportStatus.textContent = 'The report could not be saved. Check browser storage and try again.';
   } finally {

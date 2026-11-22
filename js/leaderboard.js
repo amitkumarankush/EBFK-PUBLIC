@@ -26,6 +26,69 @@ let showDemo = false;
 let leaderboardRequest = 0;
 let selectedReport;
 let rankArea = 'city';
+let rankCity = 'Patna';
+let rankState = 'Bihar';
+const indianRegions = 'Andhra Pradesh|Arunachal Pradesh|Assam|Bihar|Chhattisgarh|Goa|Gujarat|Haryana|Himachal Pradesh|Jharkhand|Karnataka|Kerala|Madhya Pradesh|Maharashtra|Manipur|Meghalaya|Mizoram|Nagaland|Odisha|Punjab|Rajasthan|Sikkim|Tamil Nadu|Telangana|Tripura|Uttar Pradesh|Uttarakhand|West Bengal|Andaman and Nicobar Islands|Chandigarh|Dadra and Nagar Haveli and Daman and Diu|Delhi|Jammu and Kashmir|Ladakh|Lakshadweep|Puducherry'.split('|');
+const areaKey = value => String(value ?? '').trim().toLowerCase().replaceAll('&','and').replace(/\s+/g,' ');
+
+function loadRankLocation() {
+  rankCity = 'Patna';
+  rankState = 'Bihar';
+  try {
+    const email = getSignedInAccountEmail();
+    const profile = email ? JSON.parse(localStorage.getItem(accountKey(email))) : null;
+    rankCity = profile?.city?.trim() || rankCity;
+    rankState = profile?.state?.trim() || rankState;
+  } catch {}
+  document.querySelector('[data-rank-area="city"] small').textContent = rankCity;
+  document.querySelector('[data-rank-area="state"] small').textContent = rankState;
+}
+
+function summarizeRankRegions(reports, byState) {
+  const groups = new Map();
+  const add = name => {
+    const key = areaKey(name);
+    if (!groups.has(key)) groups.set(key,{name,total:0,critical:0,high:0,categories:new Map()});
+    return groups.get(key);
+  };
+  if (byState) indianRegions.forEach(add);
+  for (const report of reports) {
+    const name = (byState ? report.state : report.city)?.trim();
+    if (!name) continue;
+    const group = add(name);
+    group.total++;
+    if (report.risk === 'Critical') {
+      group.critical++;
+      const category = report.categoryDetail || report.category || 'Other';
+      group.categories.set(category,(group.categories.get(category) || 0) + 1);
+    }
+    if (report.risk === 'High') group.high++;
+  }
+  return [...groups.values()].sort((a,b)=>b.critical-a.critical || b.high-a.high || b.total-a.total || a.name.localeCompare(b.name));
+}
+
+function renderRankRegions(reports) {
+  const panel = document.querySelector('#rank-regions');
+  const list = document.querySelector('#rank-region-list');
+  panel.hidden = rankArea === 'city' || reportLoadFailed;
+  if (panel.hidden) return;
+  const byState = rankArea === 'india';
+  document.querySelector('#rank-regions-title').textContent = byState ? 'States and territories by critical reports' : 'Cities in ' + rankState + ' by critical reports';
+  const rows = summarizeRankRegions(reports, byState);
+  list.replaceChildren(...rows.map(group => {
+    const item = document.createElement('li');
+    const name = document.createElement('strong');
+    name.textContent = group.name;
+    const detail = document.createElement('span');
+    const primary = [...group.categories].sort((a,b)=>b[1]-a[1] || a[0].localeCompare(b[0]))[0];
+    detail.textContent = group.total
+      ? group.critical + ' critical · ' + group.high + ' high · ' + group.total + ' total' + (primary ? ' · Top critical issue: ' + primary[0] : '')
+      : 'No reports';
+    item.append(name,detail);
+    return item;
+  }));
+  if (!rows.length) list.textContent = 'No city reports yet.';
+}
 
 const demoLocations = [
   ['Boring Road', 25.6133, 85.1129], ['Ashok Rajpath', 25.6212, 85.1646],
@@ -54,10 +117,15 @@ function currentReports() {
 
 function matchesRankArea(report) {
   if (rankArea === 'india') return true;
-  const city = report.city?.trim().toLowerCase();
-  const state = report.state?.trim().toLowerCase();
-  const inBihar = state ? state === 'bihar' : city === 'patna';
-  return inBihar && (rankArea === 'state' || city === 'patna');
+  const city = areaKey(report.city);
+  const state = areaKey(report.state);
+  const withinState = state ? state === areaKey(rankState) : city === areaKey(rankCity);
+  return withinState && (rankArea === 'state' || city === areaKey(rankCity));
+}
+
+function weightedReportScore(report) {
+  const likes = Math.max(0, Number(report.likeCount) || 0);
+  return riskScore(report) * 20 + 20 * (likes / (likes + 20));
 }
 
 function riskScore(report) {
@@ -90,7 +158,7 @@ function renderMap(report) {
 
 function reportEvidence(report) {
   const uploads = Array.isArray(report.evidence) ? report.evidence : [];
-  const isMedia = file => file instanceof Blob && /^(image|video)\//.test(file.type);
+  const isMedia = file => file && /^(image|video)\//.test(file.type) && (file instanceof Blob || /^\/api\/media\/\d+$/.test(file.url));
   const files = uploads.filter(isMedia);
   return !files.length && isMedia(report.media) ? [report.media] : files;
 }
@@ -137,7 +205,7 @@ function showProblemDetails(report) {
   const gallery = document.createElement('div');
   gallery.className = 'rank-gallery';
   files.forEach((file, index) => {
-    const url = URL.createObjectURL(file);
+    const url = file instanceof Blob ? URL.createObjectURL(file) : file.url;
     evidenceUrls.push(url);
     const isImage = file.type.startsWith('image/');
     const media = document.createElement(isImage ? 'img' : 'video');
@@ -174,13 +242,14 @@ function renderLeaderboard() {
   }
   const reports = areaReports.filter(report => !category ||
     report.category === category || report.categoryDetail === category);
+  renderRankRegions(reports);
   const pollution = reports.filter(report => pollutionCategories.includes(report.category));
-  reports.sort((a, b) => riskScore(b) - riskScore(a) || (b.createdAt || 0) - (a.createdAt || 0));
+  reports.sort((a, b) => weightedReportScore(b) - weightedReportScore(a) || riskScore(b) - riskScore(a) || (b.createdAt || 0) - (a.createdAt || 0));
   const top = reports.slice(0, 100);
   const showing = `Showing ${top.length} of ${reports.length} reports in this area.`;
   if (showDemo) rankDescription.textContent = `Illustrative Patna reports with approximate map pins. ${showing}`;
   else if (reportLoadFailed) rankDescription.textContent = 'Saved reports could not be loaded. Reopen the leaderboard to retry.';
-  else rankDescription.textContent = `Reports saved on this device. Risk is selected by the reporter. ${showing}`;
+  else rankDescription.textContent = `Reported issues and their risk levels. ${showing}`;
 
   rankSummary.replaceChildren(...[
     ['Total reports', reports.length],
@@ -268,18 +337,23 @@ async function openRiskLeaderboard(loadReports) {
   if (request !== leaderboardRequest) return;
   savedReports = reports ?? [];
   reportLoadFailed = reports === null;
-  showDemo = !reportLoadFailed && savedReports.length === 0;
+  showDemo = !sharedReportsEnabled && !reportLoadFailed && savedReports.length === 0;
   renderLeaderboard();
 }
 
 function loadLeaderboard() {
   return openRiskLeaderboard(async () => {
-    const reports = await useReports('readonly', store => store.getAll());
+    const reports = await (sharedReportsEnabled ? loadSharedReports() : useReports('readonly', store => store.getAll()));
     return reports.filter(report => report.visibility !== 'private');
   });
 }
 
-document.addEventListener('DOMContentLoaded', loadLeaderboard);
+document.addEventListener('DOMContentLoaded', () => {
+  loadRankLocation();
+  loadLeaderboard();
+  subscribeToReports(loadLeaderboard);
+});
+window.addEventListener('ebfk-account-change', () => { loadRankLocation(); renderLeaderboard(); });
 window.addEventListener('pagehide', closeRiskLeaderboard);
 window.addEventListener('pageshow', event => {
   if (event.persisted) loadLeaderboard();

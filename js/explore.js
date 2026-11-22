@@ -127,7 +127,7 @@ for (const post of document.querySelectorAll('[data-post-id]')) {
     url.search = '';
     url.hash = post.id;
     if (!['http:', 'https:'].includes(url.protocol)) {
-      shareLink.value = `explore.html${url.hash}`;
+      shareLink.value = `${location.pathname.split('/').pop() || 'city-problems.html'}${url.hash}`;
       shareLink.hidden = false;
       shareLink.select();
       status.textContent = 'Local preview link. Host the site to share this post with others.';
@@ -229,4 +229,172 @@ for (const gallery of document.querySelectorAll('[data-gallery]')) {
       photoViewerGallery.showPhoto(index);
     });
   });
+}
+
+if (sharedReportsEnabled) {
+  const liveFeed = document.querySelector('#shared-explore-feed');
+  const sampleFeed = document.querySelector('#sample-explore-feed');
+  const more = document.querySelector('#shared-feed-more');
+  const status = document.querySelector('#shared-feed-status');
+  const displayed = new Map();
+  let cursor = null;
+  let hasLoadedMore = false;
+  let busy = false;
+  let refreshQueued = false;
+
+  function makeLiveCard(record) {
+  const card = document.createElement('article');
+    card.className = 'explore-post post-body';
+    card.id = 'report-' + record.id;
+  const title = document.createElement('h3');
+  title.textContent = record.title;
+  const location = document.createElement('p');
+  location.textContent = [record.location, record.city, record.state, record.category].filter(Boolean).join(' · ');
+  const description = document.createElement('p');
+  description.textContent = record.description;
+  const badge = document.createElement('span');
+  const matched = record.verification?.status === 'verified';
+  badge.className = 'post-category';
+  badge.textContent = matched ? 'Verified · GPS match' : 'Not verified';
+  const risk = document.createElement('span');
+  risk.className = 'post-severity severity-' + (record.risk || 'unrated').toLowerCase();
+  risk.textContent = record.riskAssessment?.status === 'pending' ? 'Assessing risk' : (record.risk || 'Unrated');
+  if (record.riskAssessment?.reason) risk.title = record.riskAssessment.reason;
+  card.append(title, badge, risk, location, description);
+  for (const attachment of record.evidence ?? []) {
+    const video = attachment.type.startsWith('video/');
+    const media = document.createElement(video ? 'video' : 'img');
+    media.src = attachment.url;
+    if (video) { media.controls = true; media.preload = 'metadata'; }
+    else { media.alt = 'Report photo'; media.loading = 'lazy'; }
+    media.style.cssText = 'width:min(100%,300px);max-height:200px;object-fit:contain;margin:.4rem';
+    card.append(media);
+  }
+    const like = document.createElement('button');
+    like.type = 'button';
+    like.className = 'pill outline live-like';
+    function showLikes(value) {
+      like.textContent = 'Like · ' + value.likeCount;
+      like.setAttribute('aria-pressed', String(value.liked));
+    }
+    showLikes(record);
+    like.addEventListener('click', async () => {
+      like.disabled = true;
+      try {
+        const response = await fetch('/api/reports/' + record.id + '/like', {
+          method: 'POST', headers: { 'X-EBFK-Action': 'like' }
+        });
+        if (!response.ok) throw new Error('Like unavailable');
+        showLikes(await response.json());
+      } catch {
+        status.textContent = 'Could not update this like.';
+      } finally {
+        like.disabled = false;
+      }
+    });
+    card.append(like);
+    const confirmReport = document.createElement('button');
+    confirmReport.type = 'button';
+    confirmReport.className = 'pill outline live-like';
+    confirmReport.textContent = 'I can confirm';
+    confirmReport.hidden = true;
+    const markConfirmed = () => {
+      confirmReport.textContent = 'Confirmed';
+      confirmReport.disabled = true;
+    };
+    requestCommunity('confirmations?reportId=' + record.id).then(result => {
+      confirmReport.hidden = false;
+      if (result.confirmed) markConfirmed();
+    }).catch(() => {});
+    confirmReport.addEventListener('click', async () => {
+      confirmReport.disabled = true;
+      try {
+        await requestCommunity('confirmations',{reportId:record.id});
+        markConfirmed();
+      } catch (error) {
+        status.textContent = error.message;
+        confirmReport.disabled = false;
+      }
+    });
+    card.append(confirmReport);
+    return card;
+  }
+
+  async function loadExploreBatch(append = false) {
+    if (busy) {
+      if (!append) refreshQueued = true;
+      return;
+    }
+    if (append && !cursor) return;
+    busy = more.disabled = true;
+    try {
+      const path = '/api/feed' + (append ? '?before=' + encodeURIComponent(cursor) : '');
+      const response = await fetch(path);
+      if (!response.ok) throw new Error('Feed unavailable');
+      const {items,next} = await response.json();
+      if (!append && items.length) {
+        for (const record of items.slice().reverse()) {
+          const existing = displayed.get(record.id);
+          if (existing && existing.version === JSON.stringify(record)) continue;
+          const card = makeLiveCard(record);
+          if (existing) existing.card.replaceWith(card);
+          else liveFeed.prepend(card);
+          displayed.set(record.id,{card,version:JSON.stringify(record)});
+        }
+        if (!hasLoadedMore) cursor = next;
+      } else if (append) {
+        hasLoadedMore = true;
+        for (const record of items) {
+          if (displayed.has(record.id)) continue;
+          const card = makeLiveCard(record);
+          displayed.set(record.id,{card,version:JSON.stringify(record)});
+          liveFeed.append(card);
+        }
+        cursor = next;
+      }
+      sampleFeed.hidden = true;
+      liveFeed.hidden = !displayed.size;
+      more.hidden = !cursor;
+      status.textContent = displayed.size ? '' : 'No reports have been posted yet.';
+    } catch {
+      sampleFeed.hidden = true;
+      status.textContent = 'Shared reports are unavailable right now.';
+    } finally {
+      busy = more.disabled = false;
+      if (refreshQueued) {
+        refreshQueued = false;
+        loadExploreBatch();
+      }
+    }
+  }
+
+  more.addEventListener('click', () => loadExploreBatch(true));
+  new IntersectionObserver(entries => {
+    if (entries.some(entry => entry.isIntersecting)) loadExploreBatch(true);
+  }, {rootMargin:'240px'}).observe(more);
+  async function openLinkedReport() {
+    const match = location.hash.match(/^#report-(\d+)$/);
+    if (!match) return;
+    try {
+      let linked = displayed.get(Number(match[1]));
+      if (!linked) {
+        const response = await fetch('/api/reports/' + match[1]);
+        if (!response.ok) throw new Error('Report unavailable');
+        const record = await response.json();
+        linked = displayed.get(record.id);
+        if (!linked) {
+          linked = {card:makeLiveCard(record), version: JSON.stringify(record)};
+          displayed.set(record.id, linked);
+          liveFeed.prepend(linked.card);
+        }
+      }
+      sampleFeed.hidden = true;
+      liveFeed.hidden = false;
+      linked.card.scrollIntoView({ block: 'start' });
+    } catch {
+      status.textContent = 'This report is unavailable.';
+    }
+  }
+  loadExploreBatch().then(openLinkedReport);
+  subscribeToReports(() => loadExploreBatch());
 }

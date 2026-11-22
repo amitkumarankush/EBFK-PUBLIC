@@ -63,7 +63,10 @@
           <label>City <select id="explore-city"><option value="">All cities</option></select></label>
         </div>
       </div>
-      <div class="explore-feed">
+      <div class="explore-feed" id="shared-explore-feed" hidden></div>
+      <p id="shared-feed-status" role="status"></p>
+      <button class="pill bright" id="shared-feed-more" type="button" hidden>Load More Reports</button>
+      <div class="explore-feed" id="sample-explore-feed">
         <article class="explore-post explore-post-media" id="sample-road" data-post-id="sample-road" data-state="Bihar" data-city="Patna">
           <div class="post-copy">
             <header class="post-header">

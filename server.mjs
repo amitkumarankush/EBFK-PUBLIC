@@ -1,0 +1,211 @@
+import { getReportStore } from './reports-mongo.mjs';
+import { handleCommunity, recordMergeNotification } from './community-mongo.mjs';
+import { createHash, randomUUID } from 'node:crypto';
+import { assessReportRisk } from './report-risk.mjs';
+import { verifyReportLocation } from './report-verification.mjs';
+import { createServer } from 'node:http';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { dirname, extname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = dirname(fileURLToPath(import.meta.url));
+const streams = new Set();
+const rateWindows = new Map();
+function permitsRequest(req, path) {
+  const limit = path === '/api/reports' ? 12 : path.startsWith('/api/community/account/') ? 20 : 60;
+  const now = Date.now();
+  for (const [key,window] of rateWindows) if (window.end <= now) rateWindows.delete(key);
+  const key = req.socket.remoteAddress + ':' + limit;
+  let window = rateWindows.get(key);
+  if (!window) {
+    window = {end:now + 60000,count:0};
+    rateWindows.set(key,window);
+  }
+  return ++window.count <= limit;
+}
+function reportVisitor(req) {
+  return (req.headers.cookie ?? '').match(/(?:^|; )ebfk_visitor=([a-f0-9-]{36})(?:;|$)/)?.[1] ?? '';
+}
+const aiConfig = process.env.REPORT_AI_ENABLED === '1' && process.env.OPENAI_API_KEY
+  ? {apiKey:process.env.OPENAI_API_KEY, model:process.env.REPORT_AI_MODEL || 'gpt-4.1-mini'} : null;
+let processingRisk = false;
+
+function notifyReportChange() {
+  for (const stream of streams) stream.write('event: reports\ndata: updated\n\n');
+}
+
+async function processPendingRisk() {
+  if (!aiConfig || processingRisk) return;
+  processingRisk = true;
+  try {
+    const store = await getReportStore();
+    for (;;) {
+      const report = await store.pendingRisk();
+      if (!report) break;
+      let result;
+      try {
+        result = await assessReportRisk(report.category, await store.riskPhotos(report), aiConfig);
+      } catch {
+        result = {risk:'Unrated', status:'review', reason:'AI assessment unavailable.'};
+      }
+      if (await store.saveRisk(report,result)) notifyReportChange();
+    }
+  } finally {
+    processingRisk = false;
+  }
+}
+const mediaTypes = new Set(['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/webm','video/quicktime']);
+const types = {'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml'};
+const json = (res, status, value) => res.writeHead(status, {'Content-Type':'application/json', 'Cache-Control':'no-store'}).end(JSON.stringify(value));
+
+async function saveReport(req, res) {
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 72 * 1024 * 1024) return json(res, 413, {error:'Report is too large.'});
+    chunks.push(chunk);
+  }
+  let input;
+  try { input = JSON.parse(Buffer.concat(chunks)); } catch { return json(res, 400, {error:'Invalid report.'}); }
+  if (!input || typeof input !== 'object') return json(res, 400, {error:'Invalid report.'});
+  const record = {};
+  for (const [field, limit] of Object.entries({title:200,description:5000,location:300,city:100,state:100,category:100,categoryDetail:100})) {
+    record[field] = typeof input[field] === 'string' ? input[field].trim().slice(0,limit) : '';
+  }
+  if (!record.title || !record.description || !record.location || !record.category) return json(res, 400, {error:'Missing report details.'});
+  const {lat,lon} = input.coordinates ?? {};
+  record.coordinates = Number.isFinite(lat) && Math.abs(lat)<=90 && Number.isFinite(lon) && Math.abs(lon)<=180 ? {lat,lon} : null;
+  record.createdAt = Date.now();
+  if (!Array.isArray(input.evidence) || !input.evidence.length || input.evidence.length > 10) return json(res, 400, {error:'Add between one and ten attachments.'});
+  let total = 0;
+  const files = [];
+  for(const file of input.evidence) {
+    if (!file || !mediaTypes.has(file.type) || typeof file.data !== 'string') return json(res, 400, {error:'Unsupported attachment.'});
+    const content = Buffer.from(file.data,'base64');
+    total += content.length;
+    if (!content.length || total > 50 * 1024 * 1024) return json(res, 413, {error:'Attachments exceed 50 MB.'});
+    files.push({type:file.type,content});
+  }
+  for (const file of files) file.hash = createHash('sha256').update(file.content).digest('hex');
+  record.verification = verifyReportLocation(record.coordinates, files);
+  record.risk = 'Unrated';
+  record.riskAssessment = {status:aiConfig ? 'pending' : 'review'};
+  const store = await getReportStore();
+  const result = await store.save(record,files,Boolean(aiConfig));
+  if (result.merged) {
+    await recordMergeNotification(req,result.id).catch(() => console.error('Merge notification could not be saved.'));
+  }
+  notifyReportChange();
+  processPendingRisk().catch(() => console.error('Report assessment queue failed.'));
+  return json(res,201,result);
+}
+
+const server = createServer(async (req,res) => {
+  res.setHeader('X-Content-Type-Options','nosniff');
+  try {
+    const url = new URL(req.url,'http://localhost');
+    const path = url.pathname;
+    if (path.startsWith('/api/') && ['POST','PATCH','DELETE'].includes(req.method) && !permitsRequest(req,path)) {
+      res.setHeader('Retry-After','60');
+      return json(res,429,{error:'Too many requests. Try again in a minute.'});
+    }
+    if (req.method === 'GET' && path === '/api/health') {
+      const store = await getReportStore();
+      await store.ping();
+      return json(res,200,{status:'ready'});
+    }
+    if (await handleCommunity(req,res,url,json,notifyReportChange,
+      async id => (await getReportStore()).exists(id))) return;
+    if (req.method === 'POST' && path === '/api/reports') {
+      if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? '')) return json(res,415,{error:'Expected JSON.'});
+      return await saveReport(req,res);
+    }
+    const likeRoute = path.match(/^\/api\/reports\/(\d+)\/like$/);
+    if (req.method === 'POST' && likeRoute) {
+      if (req.headers['x-ebfk-action'] !== 'like') return json(res,403,{error:'Invalid action.'});
+      const id = Number(likeRoute[1]);
+      const store = await getReportStore();
+      const existingVisitor = reportVisitor(req);
+      const visitor = existingVisitor || randomUUID();
+      const report = await store.toggleLike(id,visitor);
+      if (!report) return json(res,404,{error:'Report unavailable.'});
+      if (!existingVisitor) {
+        const secure = req.socket.encrypted || process.env.COMMUNITY_SECURE_COOKIE==='1' ? '; Secure' : '';
+        res.setHeader('Set-Cookie','ebfk_visitor='+visitor+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000'+secure);
+      }
+      notifyReportChange();
+      return json(res,200,report);
+    }
+    if (req.method !== 'GET') return json(res,405,{error:'Method unavailable.'});
+    const reportRoute = path.match(/^\/api\/reports\/(\d+)$/);
+    if (reportRoute) {
+      const report = await (await getReportStore()).get(Number(reportRoute[1]),reportVisitor(req));
+      return report ? json(res,200,report) : json(res,404,{error:'Report unavailable.'});
+    }
+    if (path === '/api/city-topics') {
+      const params = new URL(req.url,'http://localhost').searchParams;
+      const city=(params.get('city') || '').trim().slice(0,100);
+      const state=(params.get('state') || '').trim().slice(0,100);
+      if (!city || !state) return json(res,400,{error:'City and state required.'});
+      return json(res,200,await (await getReportStore()).topics(city,state,reportVisitor(req)));
+    }
+    if (path === '/api/feed') {
+      const params = new URL(req.url,'http://localhost').searchParams;
+      const cursor = params.get('before') ?? '';
+      const match = cursor.match(/^([01]):([1-9]\d{0,14})$/);
+      if (cursor && !match) return json(res,400,{error:'Invalid feed cursor.'});
+      const tier = match ? Number(match[1]) : 2;
+      const id = match ? Number(match[2]) : 0;
+      return json(res,200,await (await getReportStore()).feed(tier,id,reportVisitor(req)));
+    }
+    if (path === '/api/reports') return json(res,200,await (await getReportStore()).all(reportVisitor(req)));
+    if (path === '/api/events') {
+      res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','Connection':'keep-alive'});
+      res.write(': connected\n\n');
+      streams.add(res);
+      const heartbeat = setInterval(()=>res.write(': heartbeat\n\n'),15000);
+      res.on('close',()=>{clearInterval(heartbeat);streams.delete(res);});
+      return;
+    }
+    const media = path.match(/^\/api\/media\/(\d+)$/);
+    if (media) {
+      const file=await (await getReportStore()).media(Number(media[1]));
+      if (!file) return json(res,404,{error:'Attachment unavailable.'});
+      const headers={'Content-Type':file.type,'Content-Length':file.length,'Cache-Control':'public, max-age=86400','Accept-Ranges':'bytes'};
+      let options;
+      let status=200;
+      if (req.headers.range) {
+        const range=req.headers.range.match(/^bytes=(\d*)-(\d*)$/);
+        const start=range?.[1] ? Number(range[1]) : Math.max(0,file.length-Number(range?.[2]));
+        const end=range?.[1] && range[2] ? Math.min(file.length,Number(range[2])+1) : file.length;
+        if (!range || (!range[1]&&!range[2]) || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start>=end) {
+          return res.writeHead(416,{'Content-Range':'bytes */'+file.length}).end();
+        }
+        options={start,end};
+        status=206;
+        headers['Content-Length']=end-start;
+        headers['Content-Range']='bytes '+start+'-'+(end-1)+'/'+file.length;
+      }
+      res.writeHead(status,headers);
+      const download=file.open(options);
+      res.on('close',()=>download.destroy());
+      download.on('error',()=>res.destroy()).pipe(res);
+      return;
+    }
+    const file=path==='/'?'index.html':path.slice(1);
+    if (!/^(?:[a-z-]+\.html|(?:css|js|assets\/images)\/[a-z0-9.-]+)$/i.test(file)) return json(res,404,{error:'Not found.'});
+    const source=resolve(root,file);
+    const info=await stat(source).catch(()=>null);
+    if (!info?.isFile() || !types[extname(file)]) return json(res,404,{error:'Not found.'});
+    res.writeHead(200,{'Content-Type':types[extname(file)],'Content-Length':info.size});
+    createReadStream(source).on('error',()=>res.destroy()).pipe(res);
+  } catch (error) {
+    if (!error.status) console.error('Report database or server operation failed.');
+    if (!res.headersSent) json(res,error.status || 503,{error:error.status ? error.message : 'The operation failed.'});
+    else res.destroy();
+  }
+});
+processPendingRisk().catch(() => console.error('Report assessment queue failed.'));
+server.listen(Number(process.env.PORT || 8080), process.env.BIND_ADDRESS || '127.0.0.1', () => console.log('EBFK-PUBLIC listening on port',server.address().port));

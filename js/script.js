@@ -1,6 +1,36 @@
+const sharedReportsEnabled = /^https?:$/.test(location.protocol);
+
+async function saveSharedReport(record) {
+  const evidence = await Promise.all(record.evidence.map(file => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve({ type: file.type, data: reader.result.split(',')[1] });
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  })));
+  const response = await fetch('/api/reports', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...record, media: undefined, evidence })
+  });
+  if (!response.ok) throw new Error('Report could not be published.');
+  return response.json();
+}
+
+async function loadSharedReports() {
+  const response = await fetch('/api/reports');
+  if (!response.ok) throw new Error('Reports unavailable.');
+  return response.json();
+}
+
+function subscribeToReports(refresh) {
+  if (!sharedReportsEnabled) return;
+  const stream = new EventSource('/api/events');
+  stream.addEventListener('reports', refresh);
+  stream.addEventListener('open', refresh);
+}
+
 const suggestionDialog = document.querySelector('#suggestion-dialog');
 const suggestionForm = document.querySelector('#suggestion-form');
-const suggestionStatus = suggestionForm.querySelector('.form-status');
+const suggestionStatus = suggestionForm ? suggestionForm.querySelector('.form-status') : null;
 const savedSuggestions = document.querySelector('#saved-suggestions');
 const suggestionKey = 'ebfk-public:suggestions';
 let database;
@@ -33,21 +63,14 @@ async function useReports(mode, operation) {
 document.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button) return;
-  if (button.hasAttribute('data-close')) button.closest('dialog').close();
+  if (button.hasAttribute('data-close')) button.closest('dialog')?.close();
   if (button.hasAttribute('data-suggest')) {
-    suggestionStatus.textContent = '';
-    try {
-      renderSuggestions(readSuggestions());
-    } catch {
-      renderSuggestions([]);
-      suggestionStatus.textContent = 'Saved suggestions are unavailable.';
-    }
-    suggestionDialog.showModal();
+    location.assign('opinion.html');
   }
 });
 
 const legacyAction = new URLSearchParams(location.search).get('open');
-if (legacyAction === 'suggestions') document.querySelector('[data-suggest]').click();
+if (legacyAction === 'suggestions' || legacyAction === 'opinion') location.replace('opinion.html');
 if (document.querySelector('#home-content')) {
   const legacyPage = new Map([
     ['report', 'report.html'],
@@ -63,6 +86,7 @@ function readSuggestions() {
 }
 
 function renderSuggestions(entries) {
+  if (!savedSuggestions) return;
   const items = entries.map(entry => {
     const item = document.createElement('li');
     item.textContent = entry;
@@ -72,24 +96,26 @@ function renderSuggestions(entries) {
   savedSuggestions.hidden = items.length === 0;
 }
 
-suggestionForm.addEventListener('submit', event => {
-  event.preventDefault();
-  const suggestion = suggestionForm.elements.suggestion.value.trim();
-  if (!suggestion) {
-    suggestionStatus.textContent = 'Enter a suggestion.';
-    suggestionForm.elements.suggestion.focus();
-    return;
-  }
-  try {
-    const entries = [suggestion, ...readSuggestions()];
-    localStorage.setItem(suggestionKey, JSON.stringify(entries));
-    renderSuggestions(entries);
-    suggestionForm.reset();
-    suggestionStatus.textContent = 'Suggestion saved on this device.';
-  } catch {
-    suggestionStatus.textContent = 'The suggestion could not be saved. Check browser storage and try again.';
-  }
-});
+if (suggestionForm) {
+  suggestionForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const suggestion = suggestionForm.elements.suggestion.value.trim();
+    if (!suggestion) {
+      if (suggestionStatus) suggestionStatus.textContent = 'Enter a suggestion.';
+      suggestionForm.elements.suggestion.focus();
+      return;
+    }
+    try {
+      const entries = [suggestion, ...readSuggestions()];
+      localStorage.setItem(suggestionKey, JSON.stringify(entries));
+      renderSuggestions(entries);
+      suggestionForm.reset();
+      if (suggestionStatus) suggestionStatus.textContent = 'Suggestion saved on this device.';
+    } catch {
+      if (suggestionStatus) suggestionStatus.textContent = 'The suggestion could not be saved. Check browser storage and try again.';
+    }
+  });
+}
 
 function parseReportCoordinates(input) {
   const parts = input.split(',').map(part => part.trim());

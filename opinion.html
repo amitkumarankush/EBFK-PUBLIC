@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#03180b">
+  <title>Community Opinion | EBFK-PUBLIC</title>
+  <link rel="icon" href="assets/images/logo.png">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/account.css">
+  <link rel="stylesheet" href="css/opinion.css">
+  <script src="js/navigation.js" defer></script>
+  <script src="js/account.js" defer></script>
+  <script src="js/dropdown.js" defer></script>
+  <script src="js/opinion.js" defer></script>
+</head>
+<body class="opinion-view">
+  <header class="site-header" id="home">
+    <a class="brand" href="index.html#home" aria-label="EBFK-PUBLIC home">
+      <img src="assets/images/logo.png" alt="EBFK-PUBLIC Logo">
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="header-menu">
+      <i data-icon="menu"></i> Menu
+    </button>
+    <div class="header-menu" id="header-menu">
+      <div class="nav-scroll">
+        <button class="nav-arrow" type="button" data-scroll="-1" aria-label="Scroll navigation left" aria-controls="main-nav"><i data-icon="left"></i></button>
+        <nav id="main-nav" aria-label="Main navigation">
+          <a href="index.html#home"><i data-icon="home"></i> Home</a>
+          <a href="report.html"><i data-icon="camera"></i> Report</a>
+          <a href="city-problems.html"><i data-icon="layers"></i> City Problems</a>
+          <a href="leaderboard.html"><i data-icon="trophy"></i> Leaderboard</a>
+          <a href="opinion.html" aria-current="page"><i data-icon="opinion"></i> Opinion</a>
+        </nav>
+        <button class="nav-arrow" type="button" data-scroll="1" aria-label="Scroll navigation right" aria-controls="main-nav"><i data-icon="right"></i></button>
+      </div>
+    </div>
+    <div class="header-account">
+      <div class="header-account-buttons">
+        <button class="pill bright" type="button" data-account-view="google" aria-haspopup="dialog">Sign In</button>
+      </div>
+      <button class="profile-button" type="button" aria-label="Your profile" aria-haspopup="dialog" hidden><i data-icon="user"></i></button>
+    </div>
+  </header>
+
+  <main class="opinion-page" id="opinion-main" aria-label="Community Opinions">
+    <div class="opinion-main-layout">
+      <!-- Main Feed with Filters & Share CTA on TOP, Tabs BELOW, and Post Cards -->
+      <section class="opinion-main-feed" id="opinion-main-feed">
+        <!-- Top Toolbar: Filters & Share Button on TOP, Tabs BELOW -->
+        <div class="opinion-top-toolbar">
+          <!-- 1. Search, Filters & Share Your Opinion Button -->
+          <div class="opinion-filters-group">
+            <div class="opinion-search-box">
+              <i data-icon="search"></i>
+              <input type="search" id="opinion-search-input" placeholder="Search opinions, ideas, or #tags..." aria-label="Search opinions">
+              <button type="button" class="opinion-search-clear" id="opinion-search-clear" aria-label="Clear search" title="Clear">×</button>
+            </div>
+
+            <select class="opinion-select" id="opinion-category-filter" aria-label="Filter by category">
+              <option value="">All Categories</option>
+              <option value="Parks & Environment">Parks &amp; Environment</option>
+              <option value="Roads & Transport">Roads &amp; Transport</option>
+              <option value="Water & Drainage">Water &amp; Drainage</option>
+              <option value="Cleanliness & Waste">Cleanliness &amp; Waste</option>
+              <option value="Healthcare">Healthcare</option>
+              <option value="Education">Education</option>
+              <option value="Public Safety">Public Safety</option>
+              <option value="Infrastructure">Infrastructure</option>
+              <option value="Other">Other</option>
+            </select>
+
+            <select class="opinion-select" id="opinion-location-filter" aria-label="Filter by location">
+              <option value="">All Locations</option>
+              <option value="city">My City (Patna)</option>
+              <option value="state">My State (Bihar)</option>
+              <option value="india">All India</option>
+            </select>
+
+            <select class="opinion-select" id="opinion-sort-filter" aria-label="Sort opinions">
+              <option value="latest">Latest First</option>
+              <option value="most-supported">Most Supported</option>
+              <option value="most-discussed">Most Discussed</option>
+              <option value="trending">Trending Now</option>
+            </select>
+
+            <button class="pill bright share-opinion-top-btn" type="button" id="open-share-opinion-btn">
+              <i data-icon="plus"></i> Share Your Opinion
+            </button>
+          </div>
+
+          <!-- 2. Navigation Tabs (BELOW Filters as requested, Polls removed) -->
+          <nav class="opinion-tabs" role="tablist" aria-label="Opinion views">
+            <button class="opinion-tab" type="button" role="tab" data-tab="feed" aria-selected="true">
+              <i data-icon="layers"></i> Feed
+            </button>
+            <button class="opinion-tab" type="button" role="tab" data-tab="trending" aria-selected="false">
+              <i data-icon="flame"></i> Trending
+            </button>
+            <button class="opinion-tab" type="button" role="tab" data-tab="my-opinions" aria-selected="false">
+              <i data-icon="user"></i> My Opinions
+            </button>
+            <button class="opinion-tab" type="button" role="tab" data-tab="saved" aria-selected="false">
+              <i data-icon="bookmark"></i> Saved
+            </button>
+          </nav>
+        </div>
+
+        <!-- Feed View Container (Single Cards Stacked: "ik ik card dikhenge opinions ke") -->
+        <section id="shared-opinions-panel" hidden aria-labelledby="shared-opinions-title">
+          <h2 id="shared-opinions-title">Shared community opinions</h2>
+          <div id="shared-opinions-list" class="opinion-feed-list"></div>
+          <button id="shared-opinions-more" class="pill outline" type="button" hidden>Load More</button>
+          <details>
+            <summary>Send a suggestion</summary>
+            <form id="shared-suggestion-form">
+              <label>Suggestion<textarea name="message" maxlength="500" required></textarea></label>
+              <button class="pill bright" type="submit">Send Suggestion</button>
+            </form>
+          </details>
+          <p id="shared-opinions-status" role="status"></p>
+        </section>
+        <div id="opinion-feed-container" class="opinion-feed-list single-column-stream" aria-live="polite"></div>
+
+        <!-- Empty State -->
+        <div id="opinion-empty-state" class="opinion-empty-state" hidden>
+          <i data-icon="opinion"></i>
+          <h3>No Opinions Found</h3>
+          <p>There are no community opinions matching your current selection.</p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Share Your Opinion Modal Dialog (Opens like Sign Up / Login modal) -->
+  <dialog id="opinion-composer-dialog" class="auth-dialog opinion-composer-dialog" aria-labelledby="composer-dialog-title">
+    <button class="close" type="button" data-close aria-label="Close">×</button>
+
+    <div class="composer-dialog-header">
+      <div class="composer-dialog-title-row">
+        <h2 id="composer-dialog-title"><i data-icon="plus"></i> Share Your Opinion</h2>
+        <span class="city-lock-pill" id="composer-city-indicator">Patna issues</span>
+      </div>
+      <p class="composer-dialog-subtext">Select an active civic issue in your city, express your perspective, and propose constructive ideas.</p>
+    </div>
+
+    <form id="opinion-form" class="composer-dialog-form">
+      <!-- 1. Opinion Title: Top 10 Trending City Issues Dropdown -->
+      <div class="form-group">
+        <label for="opinion-issue-select">
+          <span>Opinion Title (Top 10 Issues) *</span>
+          <span class="city-filter-tag" id="city-dropdown-label">Patna</span>
+        </label>
+        <select id="opinion-issue-select" class="opinion-select issue-picker-select" required aria-label="Select trending city issue">
+          <!-- Populated strictly with user's city issues -->
+        </select>
+
+        <!-- Selected Issue Auto-Linked Info (Category, Location, Photo) -->
+        <div class="selected-issue-preview" id="selected-issue-preview" hidden>
+          <div class="preview-badges-row">
+            <span class="preview-badge category" id="preview-category"><i data-icon="leaf"></i> Parks &amp; Environment</span>
+            <span class="preview-badge location" id="preview-location"><i data-icon="pin"></i> Gandhi Maidan, Patna</span>
+          </div>
+          <div class="preview-media-row" id="preview-media-row" hidden>
+            <img id="preview-media-img" src="" alt="Issue attached photo">
+            <span class="preview-media-text">Photo linked from original civic report</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Detailed Description -->
+      <div class="form-group">
+        <label for="opinion-desc-input">
+          <span>Detailed Description *</span>
+          <span class="char-counter" id="desc-char-count">0/600</span>
+        </label>
+        <textarea id="opinion-desc-input" placeholder="Describe your perspective, constructive suggestions, or solution in detail..." rows="5" required maxlength="600"></textarea>
+      </div>
+
+      <!-- 3. Quick Tags -->
+      <div class="form-group">
+        <label>Quick Tags</label>
+        <div class="preset-tags" role="group" aria-label="Suggested civic tags">
+          <button type="button" class="tag-btn" data-tag="SolarLighting">#SolarLighting</button>
+          <button type="button" class="tag-btn" data-tag="PedestrianSafety">#PedestrianSafety</button>
+          <button type="button" class="tag-btn" data-tag="CleanWater">#CleanWater</button>
+          <button type="button" class="tag-btn" data-tag="GreenParks">#GreenParks</button>
+          <button type="button" class="tag-btn" data-tag="ZeroWaste">#ZeroWaste</button>
+          <button type="button" class="tag-btn" data-tag="MetroExpansion">#MetroExpansion</button>
+        </div>
+        <input type="text" id="opinion-tags-input" placeholder="Custom tags (comma separated, e.g. CivicPride)" style="margin-top:.45rem;">
+      </div>
+
+      <!-- Submit Button & Status -->
+      <div class="composer-footer">
+        <button class="pill bright submit-opinion-action" type="submit" id="submit-opinion-btn">
+          <i data-icon="send"></i> Publish Opinion
+        </button>
+        <p class="composer-status" id="composer-status" role="status"></p>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Edit Opinion Dialog -->
+  <dialog id="opinion-edit-dialog" aria-labelledby="edit-dialog-title">
+    <button class="close" type="button" data-close aria-label="Close">×</button>
+    <h2 id="edit-dialog-title"><i data-icon="edit"></i> Edit Opinion</h2>
+    <p class="edit-dialog-subtext">Update your title, description, category, tags or attachment photo:</p>
+    <form id="opinion-edit-form">
+      <input type="hidden" id="edit-opinion-id">
+
+      <div class="form-group">
+        <label for="edit-title-input">
+          <span>Opinion Title *</span>
+          <span class="char-counter" id="edit-title-counter">0/100</span>
+        </label>
+        <input type="text" id="edit-title-input" required maxlength="100">
+      </div>
+
+      <div class="form-group">
+        <label for="edit-desc-input">
+          <span>Detailed Description *</span>
+          <span class="char-counter" id="edit-desc-counter">0/600</span>
+        </label>
+        <textarea id="edit-desc-input" rows="4" required maxlength="600"></textarea>
+      </div>
+
+      <div class="edit-form-row">
+        <div class="form-group">
+          <label for="edit-category-select">Category *</label>
+          <select id="edit-category-select" class="form-select" required>
+            <option value="Roads & Transport">Roads &amp; Transport</option>
+            <option value="Water & Drainage">Water &amp; Drainage</option>
+            <option value="Cleanliness & Waste">Cleanliness &amp; Waste</option>
+            <option value="Parks & Environment">Parks &amp; Environment</option>
+            <option value="Healthcare">Healthcare</option>
+            <option value="Education">Education</option>
+            <option value="Public Safety">Public Safety</option>
+            <option value="Infrastructure">Infrastructure</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="edit-location-input">Location</label>
+          <input type="text" id="edit-location-input" placeholder="e.g. Patna, Bihar" maxlength="60">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="edit-tags-input">Tags (comma separated)</label>
+        <input type="text" id="edit-tags-input" placeholder="e.g. SolarLighting, GreenParks">
+      </div>
+
+      <!-- Photo Edit Section -->
+      <div class="form-group">
+        <label>Attachment Photo</label>
+        <div id="edit-image-preview-wrapper" class="edit-image-preview-box" hidden>
+          <img id="edit-image-preview-img" src="" alt="Photo preview">
+          <div class="edit-image-actions">
+            <label class="pill outline small-pill" for="edit-image-file-input" style="cursor:pointer;">
+              <i data-icon="camera"></i> Change Photo
+            </label>
+            <button type="button" class="pill outline danger small-pill" id="edit-image-remove-btn">
+              <i data-icon="trash"></i> Remove Photo
+            </button>
+          </div>
+        </div>
+        <div id="edit-image-upload-zone" class="image-upload-zone small-zone">
+          <i data-icon="camera"></i>
+          <span>Click to attach photo (JPG, PNG, WebP)</span>
+          <input type="file" id="edit-image-file-input" accept="image/*" hidden>
+        </div>
+      </div>
+
+      <div class="edit-dialog-actions">
+        <button type="button" class="pill outline" data-close>Cancel</button>
+        <button type="submit" class="pill bright"><i data-icon="check"></i> Save Changes</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Report Dialog -->
+  <dialog id="opinion-report-dialog" aria-labelledby="report-dialog-title">
+    <button class="close" type="button" data-close aria-label="Close">×</button>
+    <h2 id="report-dialog-title"><i data-icon="flag"></i> Report Opinion</h2>
+    <p class="stat-subtext">Help maintain a safe and constructive civic discourse. Select why you are reporting this contribution:</p>
+    <form id="opinion-report-form">
+      <div class="report-reasons-list">
+        <label class="report-reason-option">
+          <input type="radio" name="report-reason" value="Inappropriate language" checked>
+          Inappropriate or abusive language
+        </label>
+        <label class="report-reason-option">
+          <input type="radio" name="report-reason" value="Spam or advertisement">
+          Commercial spam or advertisement
+        </label>
+        <label class="report-reason-option">
+          <input type="radio" name="report-reason" value="Misinformation">
+          Misinformation or misleading claims
+        </label>
+        <label class="report-reason-option">
+          <input type="radio" name="report-reason" value="Harassment">
+          Targeted harassment or personal attack
+        </label>
+        <label class="report-reason-option">
+          <input type="radio" name="report-reason" value="Off-topic">
+          Off-topic / not related to civic issues
+        </label>
+      </div>
+      <button class="pill bright" type="submit" style="width:100%;">Submit Report</button>
+    </form>
+  </dialog>
+
+  <!-- Toast Notification -->
+  <div id="opinion-toast" role="status" aria-live="polite"></div>
+</body>
+</html>
