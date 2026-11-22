@@ -688,6 +688,12 @@ reportForm.addEventListener('input', () => {
 reportForm.addEventListener('submit', async event => {
   event.preventDefault();
   if (reportSubmit.disabled) return;
+  if (typeof window.ensureReadyToPost === 'function') {
+    if (!window.ensureReadyToPost('submit a report')) {
+      reportStatus.textContent = 'Sign in and set your city and state in your profile to submit a report.';
+      return;
+    }
+  }
   const title = reportFields.title.value.trim();
   const description = reportFields.description.value.trim();
   const location = reportFields.location.value.trim();
@@ -754,17 +760,36 @@ reportForm.addEventListener('submit', async event => {
       link.textContent = 'View the combined report';
       reportStatus.append(link);
     }
-  } catch {
-    reportStatus.textContent = 'The report could not be saved. Check browser storage and try again.';
+  } catch (error) {
+    reportStatus.textContent = error?.message || 'The report could not be saved. Check browser storage and try again.';
+    if (error?.message && /sign in/i.test(error.message)) {
+      window.showAccountPanel?.();
+    } else if (error?.message && /profile/i.test(error.message)) {
+      document.querySelector('#profile-dialog')?.showModal();
+    }
   } finally {
     reportSubmit.disabled = false;
     fieldsets.forEach(fieldset => { fieldset.disabled = false; });
   }
 });
 
+function syncProfileLocationToReport() {
+  const account = window.getCommunityAccount?.();
+  if (account) {
+    if (!reportFields.city.value.trim() && account.city) {
+      reportFields.city.value = account.city;
+    }
+    if (!reportFields.state.value.trim() && account.state) {
+      reportFields.state.value = account.state;
+    }
+  }
+}
+window.addEventListener('ebfk-account-change', syncProfileLocationToReport);
+
 document.addEventListener('DOMContentLoaded', () => {
   openReportForm(new URLSearchParams(location.search).get('category'));
   showReportMap();
   updateDescriptionCount();
   renderTags();
+  syncProfileLocationToReport();
 });

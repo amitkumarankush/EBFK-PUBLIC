@@ -11,7 +11,10 @@ async function saveSharedReport(record) {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...record, media: undefined, evidence })
   });
-  if (!response.ok) throw new Error('Report could not be published.');
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error || 'Report could not be published.');
+  }
   return response.json();
 }
 

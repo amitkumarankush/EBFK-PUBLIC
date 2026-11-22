@@ -1,5 +1,5 @@
 import { getReportStore } from './reports-mongo.mjs';
-import { handleCommunity, recordMergeNotification } from './community-mongo.mjs';
+import { handleCommunity, recordMergeNotification, accountForRequest, communityStore } from './community-mongo.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { assessReportRisk } from './report-risk.mjs';
 import { attachmentGps, verifyReportLocation } from './report-verification.mjs';
@@ -60,6 +60,17 @@ const types = {'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/
 const json = (res, status, value) => res.writeHead(status, {'Content-Type':'application/json', 'Cache-Control':'no-store'}).end(JSON.stringify(value));
 
 async function saveReport(req, res) {
+  let account;
+  try {
+    const {db} = await communityStore();
+    account = await accountForRequest(req, db);
+  } catch {
+    return json(res, 503, {error:'Community database unavailable.'});
+  }
+  if (!account) return json(res, 401, {error:'Sign in to submit a report.'});
+  if (!account.city?.trim() || !account.state?.trim()) {
+    return json(res, 400, {error:'Please set your city and state in your profile before submitting a report.'});
+  }
   let size = 0;
   const chunks = [];
   for await (const chunk of req) {
@@ -75,6 +86,10 @@ async function saveReport(req, res) {
     record[field] = typeof input[field] === 'string' ? input[field].trim().slice(0,limit) : '';
   }
   if (!record.title || !record.description || !record.location || !record.category) return json(res, 400, {error:'Missing report details.'});
+  if (!record.city) record.city = account.city.trim();
+  if (!record.state) record.state = account.state.trim();
+  record.reporter = { name: account.name, email: account.email };
+  record.accountId = account._id;
   const {lat,lon} = input.coordinates ?? {};
   record.coordinates = Number.isFinite(lat) && Math.abs(lat)<=90 && Number.isFinite(lon) && Math.abs(lon)<=180 ? {lat,lon} : null;
   record.createdAt = Date.now();

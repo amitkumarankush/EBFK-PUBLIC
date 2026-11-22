@@ -193,6 +193,53 @@ function showAccountPanel() {
   authDialog?.showModal();
 }
 
+function isProfileComplete() {
+  const account = communityAccount || (signedInEmail ? JSON.parse(localStorage.getItem(accountKey(signedInEmail)) || 'null') : null);
+  return Boolean(
+    account &&
+    typeof account.city === 'string' &&
+    account.city.trim().length > 0 &&
+    typeof account.state === 'string' &&
+    account.state.trim().length > 0
+  );
+}
+
+function isSignedIn() {
+  return Boolean(communityAccount || signedInEmail || sessionStorage.getItem(sessionKey));
+}
+
+function ensureReadyToPost(action = 'continue') {
+  if (!isSignedIn()) {
+    showAccountPanel();
+    if (googleAuthStatus) {
+      googleAuthStatus.textContent = `Sign in with Google to ${action}.`;
+    }
+    return false;
+  }
+  if (!isProfileComplete()) {
+    profileDialog?.showModal();
+    const status = profileLocation?.querySelector('[role="status"]');
+    if (status) {
+      status.textContent = 'Please enter and save your City and State before uploading.';
+      status.style.color = '#ff6b6b';
+    }
+    const cityInput = profileLocation?.elements?.city;
+    if (cityInput && !cityInput.value.trim()) {
+      cityInput.focus();
+    } else {
+      profileLocation?.elements?.state?.focus();
+    }
+    return false;
+  }
+  return true;
+}
+
+window.ensureReadyToPost = ensureReadyToPost;
+window.isProfileComplete = isProfileComplete;
+window.isSignedIn = isSignedIn;
+window.getCommunityAccount = () => communityAccount;
+window.showAccountPanel = showAccountPanel;
+
 profileLocation.addEventListener('submit', async event => {
   event.preventDefault();
   const button = profileLocation.querySelector('button');
@@ -202,8 +249,15 @@ profileLocation.addEventListener('submit', async event => {
     const body = Object.fromEntries(new FormData(profileLocation));
     const {account} = await requestCommunity('account/profile',body);
     setCommunityAccount(account);
-    status.textContent = 'Location saved.';
-  } catch (error) { status.textContent = error.message; }
+    status.style.color = '#72ff72';
+    status.textContent = 'Location saved! You can now proceed.';
+    setTimeout(() => {
+      if (profileDialog?.open) profileDialog.close();
+    }, 1200);
+  } catch (error) {
+    status.style.color = '#ff6b6b';
+    status.textContent = error.message;
+  }
   finally { button.disabled = false; }
 });
 
@@ -213,6 +267,11 @@ try {
   if (sessionEmail) {
     const saved = JSON.parse(localStorage.getItem(accountKey(sessionEmail)) || 'null');
     if (saved) {
+      communityAccount = saved;
+      if (profileLocation) {
+        profileLocation.elements.city.value = saved.city ?? '';
+        profileLocation.elements.state.value = saved.state ?? '';
+      }
       updateProfile(sessionEmail, saved);
     }
   }

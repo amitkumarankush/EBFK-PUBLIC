@@ -358,6 +358,10 @@
 
   // Current User Helpers
   function getCurrentUser() {
+    if (typeof window.getCommunityAccount === 'function') {
+      const acc = window.getCommunityAccount();
+      if (acc) return acc;
+    }
     try {
       const sessionEmail = sessionStorage.getItem('ebfk-public:signed-in-email');
       const preview = sessionStorage.getItem('ebfk-public:preview-profile');
@@ -368,7 +372,7 @@
       if (sessionEmail) {
         const account = JSON.parse(localStorage.getItem('ebfk-public:account:' + sessionEmail));
         if (account) {
-          return { name: account.name || 'Citizen User', email: sessionEmail, city: account.city || 'Patna', state: account.state || 'Bihar', photo: account.photo };
+          return { name: account.name || 'Citizen User', email: sessionEmail, city: account.city || '', state: account.state || '', photo: account.photo };
         }
       }
     } catch {
@@ -580,6 +584,9 @@
     // Open Share Opinion Popup Modal Dialog (Just like Sign Up modal)
     if (openShareBtn && composerDialog) {
       openShareBtn.addEventListener('click', () => {
+        if (typeof window.ensureReadyToPost === 'function') {
+          if (!window.ensureReadyToPost('share an opinion')) return;
+        }
         loadAndRenderCityIssues();
         composerStatus.textContent = '';
         composerStatus.className = 'composer-status';
@@ -626,6 +633,14 @@
         event.preventDefault();
         composerStatus.textContent = '';
         composerStatus.className = 'composer-status';
+
+        if (typeof window.ensureReadyToPost === 'function') {
+          if (!window.ensureReadyToPost('share an opinion')) {
+            composerStatus.textContent = 'Please sign in and set your city and state in your profile to share an opinion.';
+            composerStatus.className = 'composer-status error';
+            return;
+          }
+        }
 
         if (!selectedCityIssue) {
           composerStatus.textContent = 'Please select a trending issue from the dropdown.';
@@ -1522,8 +1537,12 @@
     }
 
     if (params.get('composer') === 'open' && composerDialog) {
-      composerDialog.showModal();
-      loadAndRenderCityIssues();
+      if (typeof window.ensureReadyToPost === 'function' && !window.ensureReadyToPost('share an opinion')) {
+        // Dialog triggered
+      } else {
+        composerDialog.showModal();
+        loadAndRenderCityIssues();
+      }
     }
   });
 })();
@@ -1612,6 +1631,12 @@ function makeSharedOpinion({ _id, title, description, author, city, state, repor
   moreComments.addEventListener('click', () => loadComments(true));
   form.addEventListener('submit', async event => {
     event.preventDefault();
+    if (typeof window.ensureReadyToPost === 'function') {
+      if (!window.ensureReadyToPost('comment on this opinion')) {
+        commentStatus.textContent = 'Please sign in and set your city and state in your profile to comment.';
+        return;
+      }
+    }
     const button = form.querySelector('button');
     button.disabled = true;
     try {

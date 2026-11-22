@@ -190,9 +190,10 @@ export async function handleCommunity(req,res,url,json,notify,reportExists) {
     }
     if (resource==='opinions' && method==='POST' && !id) {
       const user=await requireAccount(),body=await readBody(req);
+      if (!user.city?.trim() || !user.state?.trim()) throw failure(400,'Please complete your profile (city and state) before sharing an opinion.');
       const title=text(body.title,100),description=text(body.description,600);
       if (!title || !description) throw failure(400,'Title and description required.');
-      const record={title,description,author:user.name,city:user.city,cityKey:user.city.toLowerCase(),state:user.state,accountId:user._id,createdAt:Date.now()};
+      const record={title,description,author:user.name,city:user.city.trim(),cityKey:user.city.trim().toLowerCase(),state:user.state.trim(),accountId:user._id,createdAt:Date.now()};
       if (Number.isSafeInteger(body.reportId) && body.reportId>0) {
         if (!await reportExists(body.reportId)) throw failure(404,'Linked report unavailable.');
         record.reportId=body.reportId;
@@ -247,6 +248,7 @@ export async function handleCommunity(req,res,url,json,notify,reportExists) {
       }
       if (method==='POST') {
         const user=await requireAccount(),body=await readBody(req),message=text(body.message,600);
+        if (!user.city?.trim() || !user.state?.trim()) throw failure(400,'Please complete your profile (city and state) before commenting.');
         if (!message) throw failure(400,'Comment text required.');
         const parentId=body.parentId ? objectId(body.parentId) : null;
         if (parentId && !(await collection('comments').findOne({_id:parentId,opinionId}))) throw failure(404,'Parent comment unavailable.');
