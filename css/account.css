@@ -371,6 +371,8 @@
   }
 }
 .google-entry-button { display: flex; justify-content: flex-end; }
+.auth-dialog .google-entry-button { justify-content: center; width: 100%; }
+.auth-dialog .google-entry-status { text-align: center; margin: .5rem auto 0; }
 .google-entry-status { max-width: 13rem; margin: .25rem 0 0; color: var(--muted-dark-surface); font-size: .8rem; }
 .google-entry-status:empty, #account-profile-location [role="status"]:empty { display: none; }
 @media (max-width: 480px) {

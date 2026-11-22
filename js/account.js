@@ -1,5 +1,40 @@
 
 document.body.insertAdjacentHTML('beforeend', `
+  <dialog class="auth-dialog google-auth-dialog" id="auth-dialog" aria-labelledby="google-auth-title">
+    <button class="close" type="button" data-account-close aria-label="Close">×</button>
+
+    <section class="auth-card google-auth-card" id="google-auth-section" tabindex="-1">
+      <img class="auth-logo" src="assets/images/logo.png" alt="EBFK-PUBLIC">
+      <h2 id="google-auth-title">Welcome to EBFK-PUBLIC <span aria-hidden="true">🚀</span></h2>
+      <p class="auth-subtitle">Sign in or create an account with Google to report civic issues, share opinions, and build a better city together.</p>
+
+      <div class="google-auth-action-box">
+        <div class="google-entry" tabindex="-1">
+          <div class="google-entry-button"></div>
+          <p class="google-entry-status" role="status">Loading Google sign-in…</p>
+        </div>
+      </div>
+
+      <div class="google-auth-features">
+        <div class="feature-item">
+          <span class="feature-icon">🔒</span>
+          <span class="feature-text">Fast &amp; Secure</span>
+        </div>
+        <div class="feature-item">
+          <span class="feature-icon">⚡</span>
+          <span class="feature-text">One-Click Access</span>
+        </div>
+        <div class="feature-item">
+          <span class="feature-icon">🛡️</span>
+          <span class="feature-text">No Password Needed</span>
+        </div>
+      </div>
+
+      <p class="google-auth-disclaimer">
+        By continuing, you agree to EBFK-PUBLIC's <span class="auth-link">Terms of Service</span> &amp; <span class="auth-link">Privacy Policy</span>.
+      </p>
+    </section>
+  </dialog>
 
   <dialog class="auth-dialog" id="profile-dialog" aria-labelledby="profile-title">
     <button class="close" type="button" data-account-close aria-label="Close">×</button>
@@ -28,6 +63,7 @@ document.body.insertAdjacentHTML('beforeend', `
   </dialog>
 `);
 
+const authDialog = document.querySelector('#auth-dialog');
 const profileDialog = document.querySelector('#profile-dialog');
 const profileButton = document.querySelector('.profile-button');
 const profileImage = document.createElement('img');
@@ -93,6 +129,7 @@ async function finishGoogleSignIn({credential}) {
     const {account} = await requestCommunity('account/google',{credential});
     setCommunityAccount(account);
     googleSetup = undefined;
+    if (authDialog?.open) authDialog.close();
     profileButton?.focus();
   } catch (error) {
     googleAuthStatus.textContent = error.message;
@@ -133,8 +170,12 @@ function renderGoogleEntry() {
 }
 
 function showAccountPanel() {
+  if (communityAccount) {
+    profileDialog?.showModal();
+    return;
+  }
   renderGoogleEntry();
-  accountButtons?.querySelector('.google-entry')?.focus();
+  authDialog?.showModal();
 }
 
 profileLocation.addEventListener('submit', async event => {
@@ -151,13 +192,27 @@ profileLocation.addEventListener('submit', async event => {
   finally { button.disabled = false; }
 });
 
-try { sessionStorage.removeItem(previewKey); sessionStorage.removeItem(sessionKey); } catch {}
+// Restore saved session immediately on page load so profile is shown automatically
+try {
+  const sessionEmail = sessionStorage.getItem(sessionKey);
+  if (sessionEmail) {
+    const saved = JSON.parse(localStorage.getItem(accountKey(sessionEmail)) || 'null');
+    if (saved) {
+      updateProfile(sessionEmail, saved);
+    }
+  }
+} catch {}
+
 if (/^https?:$/.test(location.protocol)) {
   requestCommunity('account').then(({account}) => {
-    if (!communityAccount) setCommunityAccount(account);
+    if (account) {
+      setCommunityAccount(account);
+    } else {
+      setCommunityAccount(null);
+    }
   }).catch(() => {}).finally(renderGoogleEntry);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) renderGoogleEntry();
+    if (!document.hidden && !communityAccount) renderGoogleEntry();
   });
 } else if (googleAuthStatus) {
   googleAuthStatus.textContent = 'Open the site through the project server to sign in.';
@@ -165,6 +220,10 @@ if (/^https?:$/.test(location.protocol)) {
 
 // Global click event listeners
 document.addEventListener('click', event => {
+  const view = event.target.closest('[data-account-view]');
+  if (view) {
+    showAccountPanel();
+  }
   const close = event.target.closest('[data-account-close]');
   if (close) {
     close.closest('dialog').close();
@@ -261,6 +320,7 @@ if (btnSignOut) {
     signedInEmail = undefined;
     profileDialog.close();
     updateProfile();
-    showAccountPanel();
+    const firstHeaderBtn = accountButtons?.querySelector('button');
+    if (firstHeaderBtn) firstHeaderBtn.focus();
   });
 }
