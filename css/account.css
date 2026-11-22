@@ -370,3 +370,9 @@
     justify-content: center;
   }
 }
+.google-auth-action-box[hidden], .google-auth-features[hidden], #community-account-form[hidden] { display: none; }
+#community-account-form { text-align: left; }
+#community-account-form h3 { margin: .8rem 0 .4rem; }
+#community-account-form label { margin: .45rem 0; }
+#community-account-form input { color: var(--auth-text); background: var(--auth-field); border-color: var(--auth-outline); }
+#community-account-form [role="status"]:empty { display: none; }

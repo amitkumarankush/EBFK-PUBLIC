@@ -9,8 +9,8 @@ document.body.insertAdjacentHTML('beforeend', `
       <img class="auth-logo" src="assets/images/logo.png" alt="EBFK-PUBLIC">
       <h2 id="google-auth-title">Welcome to EBFK-PUBLIC <span aria-hidden="true">🚀</span></h2>
       <p class="auth-subtitle">Sign in to report civic issues, share opinions, and build a better city together.</p>
-      <details id="community-account-form" hidden>
-        <summary>Use an email account</summary>
+      <section id="community-account-form" aria-labelledby="community-account-title" hidden>
+        <h3 id="community-account-title">Log in or create an account</h3>
         <form>
           <label>Email <input name="email" type="email" autocomplete="username" maxlength="254" required></label>
           <label>Password <input name="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required></label>
@@ -21,7 +21,7 @@ document.body.insertAdjacentHTML('beforeend', `
           <button class="pill outline" type="submit" value="signup">Create Account</button>
           <p role="status"></p>
         </form>
-      </details>
+      </section>
 
       <div class="google-auth-action-box">
         <button type="button" class="google-signin-btn" id="btn-google-auth" aria-label="Continue with Google">
@@ -133,16 +133,23 @@ function setCommunityAccount(account) {
 }
 
 if (/^https?:$/.test(location.protocol)) {
+  communityForm.parentElement.hidden = false;
+  authDialog.querySelector('.google-auth-action-box').hidden = true;
+  authDialog.querySelector('.google-auth-features').hidden = true;
   requestCommunity('account').then(result => {
-    communityForm.parentElement.hidden = false;
     setCommunityAccount(result.account);
-  }).catch(() => {});
+  }).catch(() => {
+    communityForm.querySelector('[role="status"]').textContent = 'Account service unavailable. Check that the server and MongoDB are running.';
+  });
 }
 
 communityForm.addEventListener('submit', async event => {
   event.preventDefault();
   const status = communityForm.querySelector('[role="status"]');
   const action = event.submitter?.value || 'login';
+  const buttons = [...communityForm.querySelectorAll('[type="submit"]')];
+  if (buttons.some(button => button.disabled)) return;
+  buttons.forEach(button => { button.disabled = true; });
   status.textContent = '';
   try {
     const body = Object.fromEntries(new FormData(communityForm));
@@ -155,7 +162,11 @@ communityForm.addEventListener('submit', async event => {
       communityForm.elements.password.value = '';
       status.textContent = 'Account created. Enter your password to log in.';
     }
-  } catch (error) { status.textContent = error.message; }
+  } catch (error) {
+    status.textContent = error instanceof SyntaxError ? 'Account service unavailable. Open the site through the project server.' : error.message;
+  } finally {
+    buttons.forEach(button => { button.disabled = false; });
+  }
 });
 
 // Global helper for other scripts (e.g. explore.js, opinion.js)
