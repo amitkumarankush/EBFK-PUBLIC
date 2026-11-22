@@ -370,6 +370,14 @@
     justify-content: center;
   }
 }
+.profile-dialog-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--lime, #d0ff38);
+  margin-right: .75rem;
+}
 .google-entry-button { display: flex; justify-content: flex-end; }
 .auth-dialog .google-entry-button { justify-content: center; width: 100%; }
 .auth-dialog .google-entry-status { text-align: center; margin: .5rem auto 0; }

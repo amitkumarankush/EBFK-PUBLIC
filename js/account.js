@@ -41,8 +41,8 @@ document.body.insertAdjacentHTML('beforeend', `
     <h2 id="profile-title">Your Profile</h2>
     <div class="profile-details">
       <div class="profile-header-row">
+        <img id="profile-dialog-img" class="profile-dialog-avatar" alt="" hidden referrerpolicy="no-referrer">
         <p id="profile-name">Citizen User</p>
-
       </div>
       <p id="profile-email">citizen.patna@gmail.com</p>
     </div>
@@ -68,7 +68,12 @@ const profileDialog = document.querySelector('#profile-dialog');
 const profileButton = document.querySelector('.profile-button');
 const profileImage = document.createElement('img');
 profileImage.alt = '';
+profileImage.referrerPolicy = 'no-referrer';
 profileImage.hidden = true;
+profileImage.onerror = () => {
+  profileImage.hidden = true;
+  if (profileIcon) profileIcon.hidden = false;
+};
 if (profileButton) {
   profileButton.prepend(profileImage);
 }
@@ -103,7 +108,11 @@ function setCommunityAccount(account) {
     sessionStorage.removeItem(previewKey);
     if (account) {
       const saved = JSON.parse(localStorage.getItem(accountKey(account.email)) || '{}');
-      if (typeof saved.photo === 'string' && saved.photo.startsWith('data:image/')) account = {...account,photo:saved.photo};
+      if (typeof saved.photo === 'string' && saved.photo.startsWith('data:image/')) {
+        account = {...account,photo:saved.photo};
+      } else if (!account.photo && saved.photo) {
+        account = {...account,photo:saved.photo};
+      }
       localStorage.setItem(accountKey(account.email),JSON.stringify(account));
       sessionStorage.setItem(sessionKey,account.email);
     } else {
@@ -125,8 +134,14 @@ function accountKey(email) {
 
 async function finishGoogleSignIn({credential}) {
   googleAuthStatus.textContent = 'Verifying your Google account…';
+  let googlePhoto = '';
+  try {
+    const payload = JSON.parse(atob(credential.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    if (typeof payload.picture === 'string') googlePhoto = payload.picture;
+  } catch {}
   try {
     const {account} = await requestCommunity('account/google',{credential});
+    if (googlePhoto && !account.photo) account.photo = googlePhoto;
     setCommunityAccount(account);
     googleSetup = undefined;
     if (authDialog?.open) authDialog.close();
@@ -238,16 +253,31 @@ function updateProfile(email, account) {
   if (accountButtons) accountButtons.hidden = signedIn;
   if (profileButton) profileButton.hidden = !signedIn;
 
-  const photo = account?.photo;
-  if (photo) profileImage.src = photo;
-  else profileImage.removeAttribute('src');
-  profileImage.hidden = !photo;
-  if (profileIcon) profileIcon.hidden = Boolean(photo);
+  const photo = account?.photo || account?.picture;
+  if (photo) {
+    profileImage.src = photo;
+    profileImage.hidden = false;
+    if (profileIcon) profileIcon.hidden = true;
+  } else {
+    profileImage.removeAttribute('src');
+    profileImage.hidden = true;
+    if (profileIcon) profileIcon.hidden = false;
+  }
 
   const nameEl = profileDialog.querySelector('#profile-name');
   const emailEl = profileDialog.querySelector('#profile-email');
+  const dialogImg = profileDialog.querySelector('#profile-dialog-img');
   if (nameEl) nameEl.textContent = account?.name ?? 'Citizen User';
   if (emailEl) emailEl.textContent = email ?? '';
+  if (dialogImg) {
+    if (photo) {
+      dialogImg.src = photo;
+      dialogImg.hidden = false;
+    } else {
+      dialogImg.removeAttribute('src');
+      dialogImg.hidden = true;
+    }
+  }
 
   window.dispatchEvent(new Event('ebfk-account-change'));
 }

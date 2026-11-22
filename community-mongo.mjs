@@ -51,8 +51,8 @@ async function readBody(req) {
 }
 
 function publicAccount(account) {
-  const {name,email,city,state}=account;
-  return {name,email,city,state};
+  const {name,email,city,state,photo}=account;
+  return {name,email,city,state,...photo && {photo}};
 }
 
 export async function accountForRequest(req, db) {
@@ -114,20 +114,33 @@ export async function handleCommunity(req,res,url,json,notify,reportExists) {
         if (identity?.nonce!==nonce || !identity.sub || !identity.email || identity.email_verified!==true) {
           throw failure(401,'Google identity could not be verified.');
         }
+        const photo = typeof identity.picture === 'string' ? identity.picture : '';
         const accounts=collection('accounts');
         const filter={googleSubject:identity.sub};
         let user=await accounts.findOne(filter);
         if (!user) {
           try {
-            user=await accounts.findOneAndUpdate(filter,{$setOnInsert:{
-              googleSubject:identity.sub,email:identity.email.toLowerCase(),
-              name:text(identity.name,100) || 'Community member',city:'',state:'',createdAt:new Date()
-            }},{upsert:true,returnDocument:'after'});
+            user=await accounts.findOneAndUpdate(filter,{
+              $setOnInsert: {
+                googleSubject:identity.sub,
+                email:identity.email.toLowerCase(),
+                createdAt:new Date()
+              },
+              $set: {
+                name:text(identity.name,100) || 'Community member',
+                photo,
+                city:'',
+                state:''
+              }
+            },{upsert:true,returnDocument:'after'});
           } catch (error) {
             if (error.code!==11000) throw error;
             user=await accounts.findOne(filter);
             if (!user) throw failure(409,'This email is already linked to a different account.');
           }
+        } else if (photo && user.photo !== photo) {
+          await accounts.updateOne(filter, {$set:{photo}});
+          user.photo = photo;
         }
         const token=randomBytes(32).toString('hex');
         await collection('sessions').insertOne({_id:tokenHash(token),accountId:user._id,expiresAt:new Date(Date.now()+86400000)});
