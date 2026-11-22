@@ -42,7 +42,7 @@ function tiffGps(data) {
   }
 }
 
-function attachmentGps({type,content}) {
+export function attachmentGps({type,content}) {
   if (type === 'image/jpeg' && content.length >= 4 && content.readUInt16BE(0) === 0xffd8) {
     for (let offset=2; offset+4<=content.length && content[offset]===255;) {
       const marker=content[offset+1];

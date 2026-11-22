@@ -6,6 +6,48 @@ const reportMedia = reportFields.media;
 const reportCamera = document.querySelector('#report-camera');
 const mediaContent = document.querySelector('#report-media-content');
 const mediaError = document.querySelector('#report-media-error');
+const checkPhotoLocation = document.querySelector('#check-photo-location');
+const photoLocationResult = document.querySelector('#photo-location-result');
+
+checkPhotoLocation.addEventListener('click', async () => {
+  const photo = reportFiles.find(file => file.type === 'image/jpeg');
+  if (!photo) {
+    photoLocationResult.textContent = 'Add a JPEG photo first.';
+    return;
+  }
+  if (!/^https?:$/.test(location.protocol)) {
+    photoLocationResult.textContent = 'Open the site through the project server to check photo GPS.';
+    return;
+  }
+  const coordinates = parseReportCoordinates(reportFields.coordinates.value.trim());
+  const query = coordinates ? '?' + new URLSearchParams(coordinates) : '';
+  checkPhotoLocation.disabled = true;
+  photoLocationResult.textContent = 'Checking the first JPEG photo…';
+  try {
+    const response = await fetch('/api/photo-location' + query, {
+      method:'POST', headers:{'Content-Type':'image/jpeg'}, body:photo
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    if (!reportFiles.includes(photo)) {
+      photoLocationResult.textContent = 'The attachment changed. Check the current photo again.';
+      return;
+    }
+    if (!result.gps) {
+      photoLocationResult.textContent = 'This photo has no readable GPS metadata.';
+      return;
+    }
+    const {lat, lon} = result.gps;
+    const comparison = !coordinates ? 'Set the report location to compare.' :
+      result.verification.status === 'verified' ? 'Within 150 metres of the report location.' :
+      'More than 150 metres from the report location.';
+    photoLocationResult.textContent = 'Photo latitude ' + lat.toFixed(6) + ', longitude ' + lon.toFixed(6) + '. ' + comparison;
+  } catch {
+    photoLocationResult.textContent = 'The photo GPS check failed. Check that the project server is running and try again.';
+  } finally {
+    checkPhotoLocation.disabled = false;
+  }
+});
 const tagInput = document.querySelector('#report-tag-input');
 const tagList = document.querySelector('#report-tags');
 const locationFields = document.querySelector('#report-location-fields');

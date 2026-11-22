@@ -2,7 +2,7 @@ import { getReportStore } from './reports-mongo.mjs';
 import { handleCommunity, recordMergeNotification } from './community-mongo.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { assessReportRisk } from './report-risk.mjs';
-import { verifyReportLocation } from './report-verification.mjs';
+import { attachmentGps, verifyReportLocation } from './report-verification.mjs';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -13,7 +13,7 @@ const root = dirname(fileURLToPath(import.meta.url));
 const streams = new Set();
 const rateWindows = new Map();
 function permitsRequest(req, path) {
-  const limit = path === '/api/reports' ? 12 : path.startsWith('/api/community/account/') ? 20 : 60;
+  const limit = ['/api/reports','/api/photo-location'].includes(path) ? 12 : path.startsWith('/api/community/account/') ? 20 : 60;
   const now = Date.now();
   for (const [key,window] of rateWindows) if (window.end <= now) rateWindows.delete(key);
   const key = req.socket.remoteAddress + ':' + limit;
@@ -115,6 +115,22 @@ const server = createServer(async (req,res) => {
       const store = await getReportStore();
       await store.ping();
       return json(res,200,{status:'ready'});
+    }
+    if (req.method === 'POST' && path === '/api/photo-location') {
+      if (req.headers['content-type'] !== 'image/jpeg') return json(res,415,{error:'Choose a JPEG photo to check its GPS metadata.'});
+      const chunks = [];
+      let bytes = 0;
+      for await (const chunk of req) {
+        bytes += chunk.length;
+        if (bytes > 50 * 1024 * 1024) return json(res,413,{error:'Photo exceeds 50 MB.'});
+        chunks.push(chunk);
+      }
+      const photo = {type:'image/jpeg',content:Buffer.concat(chunks)};
+      const lat = Number(url.searchParams.get('lat'));
+      const lon = Number(url.searchParams.get('lon'));
+      const coordinates = url.searchParams.has('lat') && url.searchParams.has('lon') &&
+        Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? {lat,lon} : null;
+      return json(res,200,{gps:attachmentGps(photo) ?? null,verification:verifyReportLocation(coordinates,[photo])});
     }
     if (await handleCommunity(req,res,url,json,notifyReportChange,
       async id => (await getReportStore()).exists(id))) return;
