@@ -1,0 +1,96 @@
+const icons = {
+  pin: '<path d="M20 10c0 5-8 11-8 11s-8-6-8-11a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
+  menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
+  left: '<path d="m15 5-7 7 7 7"/>',
+  right: '<path d="m9 5 7 7-7 7"/>',
+  trophy: '<path d="M7 3h10v7a5 5 0 0 1-10 0zm0 2H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4m-5 4v6m-4 0h8"/>',
+  comment: '<path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-6 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm3 5h10m-10 4h7"/>',
+  home: '<path d="m2 11 10-8 10 8M5 10v11h5v-6h4v6h5V10"/>',
+  megaphone: '<path d="M3 9h5l11-5v16L8 15H3zM7 15l2 6h3l-2-5M22 9v6"/>',
+  rank: '<path fill="currentColor" stroke="none" d="M2 14h5v8H2zm7-5h5v13H9zm7-7h6v20h-6z"/>',
+  layers: '<path d="m12 2 10 6-10 6L2 8zm-10 11 10 6 10-6M2 17l10 6 10-6"/>',
+  location: '<path d="M12 22s7-8 7-13a7 7 0 1 0-14 0c0 5 7 13 7 13Z"/><circle cx="12" cy="9" r="2.5"/>',
+  region: '<path fill="currentColor" stroke="none" d="m2 7 4-3 3 2 4-1 4 3 5-1-1 5-3 2-1 4-5 1-4-2-5 2v-5l-2-2z"/>',
+  india: '<path fill="currentColor" stroke="none" d="m7 1 4 2 2 4 4 2-1 3-3 2-1 5-3 4-2-4-1-5-3-2 1-5 3-1-2-3zm11 9 2-3 3 1-1 3-3 2-2-1z"/>',
+  user: '<circle cx="12" cy="7" r="4"/><path d="M3 22v-2a9 9 0 0 1 18 0v2z"/>',
+  send: '<path d="M2 10 22 2l-6 20-5-7-5 4 2-7zm6 2L22 2"/>',
+  camera: '<path d="M3 6h5l2-3h4l2 3h5a1 1 0 0 1 1 1v13H2V7a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4"/>',
+  leaf: '<path fill="currentColor" d="M3 20C2 9 9 5 22 2c-2 13-6 20-17 19"/><path d="m2 23 12-12" stroke="#0c6a16"/>',
+  bolt: '<path fill="currentColor" stroke="none" d="M13 1 3 14h8L9 23l12-14h-9l4-8z"/>',
+  sprout: '<path d="M12 22v-8"/><path fill="currentColor" d="M12 15C4 15 2 9 1 4c7 0 11 4 11 11Zm0 0C12 8 17 4 23 4c-1 7-5 11-11 11Z"/>',
+  people: '<g fill="currentColor" stroke="none"><circle cx="12" cy="7" r="4"/><circle cx="4" cy="9" r="3"/><circle cx="20" cy="9" r="3"/><path d="M5 22v-3a7 7 0 0 1 14 0v3zm-5-1v-3a5 5 0 0 1 6-5 9 9 0 0 0-3 8zm21 0a9 9 0 0 0-3-8 5 5 0 0 1 6 5v3z"/></g>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  building: '<path d="M3 22V10h5m8 4h5v8H3m5 0V3h8v19M11 7h2m-2 4h2m-2 4h2m-2 4h2"/>',
+  road: '<path fill="currentColor" stroke="none" d="M8 2h8l8 20H0z"/><path stroke="#fff" d="M12 4v4m0 4v3m0 3v2"/>',
+  trash: '<path d="M2 5h20M5 8h14l-1 14H6zm4-3 1-3h4l1 3m-5 6v8m4-8v8"/>',
+  water: '<path fill="currentColor" d="M12 2c4 6 8 10 8 14a8 8 0 0 1-16 0c0-4 4-8 8-14z"/><path stroke="#d8f2fb" d="M8 15c0 3 2 5 5 5"/>',
+  light: '<path d="M7 22h5m-3 0V8a5 5 0 0 1 5-5h4"/><path fill="#a64bed" d="m15 7 5-2 2 4-5 2z"/>'
+};
+
+for (const icon of document.querySelectorAll('[data-icon]')) {
+  icon.setAttribute('aria-hidden', 'true');
+  icon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false">${icons[icon.dataset.icon]}</svg>`;
+}
+
+const header = document.querySelector('.site-header');
+const navToggle = header.querySelector('.nav-toggle');
+const headerMenu = header.querySelector('.header-menu');
+const mainNav = document.querySelector('#main-nav');
+const navScroll = mainNav.parentElement;
+const navArrows = headerMenu.querySelectorAll('[data-scroll]');
+
+function updateNavArrows() {
+  const left = mainNav.scrollLeft;
+  const overflow = mainNav.scrollWidth - mainNav.clientWidth;
+  navScroll.classList.toggle('has-overflow', overflow > 1);
+  navArrows[0].setAttribute('aria-disabled', String(left <= 1));
+  navArrows[1].setAttribute('aria-disabled', String(overflow - left <= 1));
+}
+
+for (const arrow of navArrows) {
+  arrow.addEventListener('click', () => {
+    if (arrow.getAttribute('aria-disabled') === 'true') return;
+    mainNav.scrollBy({
+      left: Number(arrow.dataset.scroll) * Math.max(120, mainNav.clientWidth * .75),
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+    });
+  });
+}
+mainNav.addEventListener('scroll', updateNavArrows, { passive: true });
+new ResizeObserver(updateNavArrows).observe(mainNav);
+updateNavArrows();
+
+navToggle.addEventListener('click', () => {
+  const expanded = navToggle.getAttribute('aria-expanded') === 'true';
+  navToggle.setAttribute('aria-expanded', String(!expanded));
+});
+
+function closeHeaderMenu(restoreFocus = false) {
+  if (navToggle.getAttribute('aria-expanded') !== 'true') return;
+  navToggle.setAttribute('aria-expanded', 'false');
+  if (restoreFocus && navToggle.getClientRects().length) navToggle.focus();
+}
+
+header.addEventListener('keydown', event => {
+  if (event.key === 'Escape') closeHeaderMenu(true);
+});
+
+window.addEventListener('hashchange', updateCurrentLink);
+updateCurrentLink();
+
+function updateCurrentLink() {
+  const links = [...headerMenu.querySelectorAll('nav a')];
+  const page = location.pathname.split('/').pop() || 'index.html';
+  const hash = location.hash || (page === 'index.html' ? '#home' : '');
+  const current = links.findLast(link => {
+    const target = new URL(link.href);
+    return target.pathname.split('/').pop() === page && target.hash === hash;
+  });
+  for (const link of links) link.removeAttribute('aria-current');
+  current?.setAttribute('aria-current', 'page');
+}
+
+document.addEventListener('click', event => {
+  if (headerMenu.contains(event.target) && event.target.closest('nav a, nav button')) closeHeaderMenu(true);
+  if (!header.contains(event.target)) closeHeaderMenu();
+});

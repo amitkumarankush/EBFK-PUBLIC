@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#03180b">
+  <title>Report an Issue | EBFK-PUBLIC</title>
+  <link rel="icon" href="assets/images/logo.png">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/account.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+  <link rel="stylesheet" href="css/report.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" defer></script>
+  <script src="js/report.js" defer></script>
+  <script src="js/navigation.js" defer></script>
+  <script src="js/account.js" defer></script>
+  <script src="js/script.js" defer></script>
+</head>
+<body>
+  <header class="site-header" id="home">
+    <a class="brand" href="index.html#home" aria-label="EBFK-PUBLIC home">
+      <img src="assets/images/logo.png" alt="">
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="header-menu">
+      <i data-icon="menu"></i> Menu
+    </button>
+    <div class="header-menu" id="header-menu">
+      <div class="nav-scroll">
+        <button class="nav-arrow" type="button" data-scroll="-1" aria-label="Scroll navigation left" aria-controls="main-nav"><i data-icon="left"></i></button>
+        <nav id="main-nav" aria-label="Main navigation">
+          <a href="index.html#home"><i data-icon="home"></i> Home</a>
+          <a href="report.html"><i data-icon="camera"></i> Report</a>
+          <a href="leaderboard.html"><i data-icon="rank"></i> City Problems</a>
+          <a href="explore.html"><i data-icon="layers"></i> Explore</a>
+          <a href="leaderboard.html"><i data-icon="trophy"></i> Leaderboard</a>
+          <button type="button" data-suggest><i data-icon="comment"></i> Your Suggestions</button>
+        </nav>
+        <button class="nav-arrow" type="button" data-scroll="1" aria-label="Scroll navigation right" aria-controls="main-nav"><i data-icon="right"></i></button>
+      </div>
+    </div>
+    <div class="header-account">
+      <div class="header-account-buttons">
+        <button class="pill bright" type="button" data-account-view="signup" aria-haspopup="dialog">Sign Up</button>
+      </div>
+      <button class="profile-button" type="button" aria-label="Your profile" aria-haspopup="dialog" hidden><i data-icon="user"></i></button>
+    </div>
+  </header>
+
+  <main id="report-page" aria-labelledby="report-title">
+    <h1 id="report-title" class="report-sr" tabindex="-1">Report a Problem</h1>
+    <form id="report-form" class="report-grid">
+      <div class="report-column">
+        <fieldset class="report-card">
+          <legend class="report-sr">Select Problem Category</legend>
+          <h2 aria-hidden="true"><span>1</span> Select Problem Category <b>*</b></h2>
+          <div class="report-choices categories-choices">
+            <label><input type="radio" name="category" value="Roads" checked required><i data-icon="road"></i><strong>Road</strong><small>(Pothole / Damage)</small></label>
+            <label><input type="radio" name="category" value="Waste"><i data-icon="trash"></i><strong>Garbage /</strong><small>Waste</small></label>
+            <label><input type="radio" name="category" value="Waterlogging"><i data-icon="water"></i><strong>Waterlogging</strong><small>(Flood)</small></label>
+            <label><input type="radio" name="category" value="Sewer / Drainage"><i data-icon="grid"></i><strong>Sewer /</strong><small>Drainage</small></label>
+            <label><input type="radio" name="category" value="Streetlights"><span class="choice-symbol" aria-hidden="true">☀</span><strong>Streetlight</strong><small>(Not Working)</small></label>
+            <label><input type="radio" name="category" value="Water"><span class="choice-symbol" aria-hidden="true">♨</span><strong>Water Supply</strong><small>(Issue)</small></label>
+            <label><input type="radio" name="category" value="Air pollution"><span class="choice-symbol" aria-hidden="true">≋</span><strong>Air Pollution</strong><small>(Smoke / Dust)</small></label>
+            <label><input type="radio" name="category" value="Other"><i data-icon="grid"></i><strong>Other</strong><small>(Write Custom)</small></label>
+          </div>
+        </fieldset>
+        <fieldset class="report-card">
+          <legend class="report-sr">Add Details</legend>
+          <h2 aria-hidden="true"><span>2</span> Add Details <b>*</b></h2>
+          <label class="report-label">Title (Short)<input name="title" required maxlength="100" value="Big pothole on Boring Road"></label>
+          <label class="report-label">Description (Detailed)<textarea name="description" required maxlength="500" rows="3">Large pothole near Boring Road crossing, causing traffic and risk of accidents, especially at night.</textarea></label>
+          <small class="report-count" id="description-count"></small>
+        </fieldset>
+        <fieldset class="report-card">
+          <legend class="report-sr">Problem Location</legend>
+          <h2 aria-hidden="true"><span>3</span> Problem Location <b>*</b></h2>
+          <div class="report-location">
+            <label><span class="report-sr">Problem location name</span><input name="location" required maxlength="120" value="Boring Road"></label>
+            <button type="button" id="report-search" aria-label="Search location" title="Search location">
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>
+              </svg>
+            </button>
+            <button type="button" id="report-locate" aria-label="Use current location" title="Use current location">
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18">
+                <path fill="currentColor" d="M21 3 14 21l-3.5-7.5L3 10z"/>
+              </svg>
+            </button>
+          </div>
+          <ul id="report-location-results" class="report-location-results" aria-label="Matching locations" hidden></ul>
+          <p id="report-map-help">Drag the map to move around. Drag the pin or tap the map to mark the spot. Pinch or use + and − to zoom.</p>
+          <div class="report-map" id="report-map">
+            <div id="report-map-canvas" role="region" aria-label="Problem location map" aria-describedby="report-map-help"></div>
+            <template id="report-map-pin-template">
+              <svg viewBox="0 0 32 42" width="32" height="42" focusable="false">
+                <path fill="currentColor" stroke="#0b1800" stroke-width="2" d="M16 41C13 36 2 25 2 16a14 14 0 1 1 28 0c0 9-11 20-14 25Z"/>
+                <circle cx="16" cy="16" r="5" fill="#0b1800"/>
+              </svg>
+            </template>
+            <div class="report-map-zoom" role="group" aria-label="Map zoom">
+              <button type="button" id="report-zoom-in" aria-label="Zoom in" disabled>+</button>
+              <button type="button" id="report-zoom-out" aria-label="Zoom out" disabled>−</button>
+            </div>
+          </div>
+          <div class="report-map-actions">
+            <button type="button" class="report-bright" id="confirm-report-location" disabled>Confirm pin location</button>
+            <button type="button" id="edit-report-location" aria-expanded="false" aria-controls="report-location-fields">✎ Edit Location</button>
+          </div>
+          <div id="report-location-fields" hidden>
+            <label class="report-label">City (optional)<input name="city" maxlength="80" value="Patna"></label>
+            <label class="report-label">State (optional)<input name="state" maxlength="80" placeholder="e.g. Bihar"></label>
+            <label class="report-label">Coordinates (optional)<input name="coordinates" maxlength="60" placeholder="Latitude, longitude"></label>
+          </div>
+          <p id="report-location-status" role="status"></p>
+        </fieldset>
+      </div>
+      <div class="report-column">
+        <fieldset class="report-card">
+          <legend class="report-sr">Upload Evidence</legend>
+          <h2 aria-hidden="true"><span>4</span> Upload Evidence <b>*</b></h2>
+          <div class="report-upload">
+            <span class="upload-cloud" aria-hidden="true">☁</span>
+            <strong>Upload Photos / Videos</strong>
+            <small>Add clear images or a short video (max 50 MB)</small>
+            <div class="report-upload-actions">
+              <label class="report-action report-bright">↥ Upload<input class="report-sr" name="media" type="file" accept="image/*,video/*" multiple></label>
+              <label class="report-action"><i data-icon="camera"></i> Camera<input class="report-sr" id="report-camera" type="file" accept="image/*" capture="environment"></label>
+            </div>
+          </div>
+          <div id="report-media-content" class="report-thumbnails" hidden></div>
+          <p id="report-media-error" role="status"></p>
+        </fieldset>
+        <fieldset class="report-card">
+          <legend class="report-sr">Add Tags</legend>
+          <h2 aria-hidden="true"><span>6</span> Add Tags <small>(Optional)</small></h2>
+          <div id="report-tags" class="report-tags"></div>
+          <label><span class="report-sr">Add tag with Enter</span><input id="report-tag-input" maxlength="40" placeholder="+ Add tag (e.g. school, hospital, market)"></label>
+        </fieldset>
+        <button class="report-submit report-bright" type="submit"><i data-icon="send"></i> Post / Report Issue</button>
+        <p id="report-status" role="status"></p>
+      </div>
+    </form>
+  </main>
+
+  <dialog id="suggestion-dialog" aria-labelledby="suggestion-title">
+    <form id="suggestion-form">
+      <button class="close" type="button" data-close aria-label="Close">×</button>
+      <h2 id="suggestion-title">Your Suggestions</h2>
+      <p>Share an idea for improving your city or this platform. Suggestions are saved on this device.</p>
+      <label>Suggestion<textarea name="suggestion" rows="4" maxlength="500" required></textarea></label>
+      <button class="pill bright" type="submit">Save Suggestion</button>
+      <p class="form-status" role="status"></p>
+    </form>
+    <ul id="saved-suggestions" aria-label="Saved suggestions" hidden></ul>
+  </dialog>
+
+  <div id="notice" role="status"></div>
+</body>
+</html>

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#03180b">
+  <title>EBFK-PUBLIC | Report Environmental and Public Issues</title>
+  <link rel="icon" href="assets/images/logo.png">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/account.css">
+  <script src="js/navigation.js" defer></script>
+  <script src="js/account.js" defer></script>
+  <script src="js/script.js" defer></script>
+</head>
+<body>
+  <header class="site-header" id="home">
+    <a class="brand" href="index.html#home" aria-label="EBFK-PUBLIC home">
+      <img src="assets/images/logo.png" alt="">
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="header-menu">
+      <i data-icon="menu"></i> Menu
+    </button>
+    <div class="header-menu" id="header-menu">
+      <div class="nav-scroll">
+        <button class="nav-arrow" type="button" data-scroll="-1" aria-label="Scroll navigation left" aria-controls="main-nav"><i data-icon="left"></i></button>
+        <nav id="main-nav" aria-label="Main navigation">
+          <a href="index.html#home"><i data-icon="home"></i> Home</a>
+          <a href="report.html"><i data-icon="camera"></i> Report</a>
+          <a href="leaderboard.html"><i data-icon="rank"></i> City Problems</a>
+          <a href="explore.html"><i data-icon="layers"></i> Explore</a>
+          <a href="leaderboard.html"><i data-icon="trophy"></i> Leaderboard</a>
+          <button type="button" data-suggest><i data-icon="comment"></i> Your Suggestions</button>
+        </nav>
+        <button class="nav-arrow" type="button" data-scroll="1" aria-label="Scroll navigation right" aria-controls="main-nav"><i data-icon="right"></i></button>
+      </div>
+    </div>
+    <div class="header-account">
+      <div class="header-account-buttons">
+        <button class="pill bright" type="button" data-account-view="signup" aria-haspopup="dialog">Sign Up</button>
+      </div>
+      <button class="profile-button" type="button" aria-label="Your profile" aria-haspopup="dialog" hidden><i data-icon="user"></i></button>
+    </div>
+  </header>
+
+  <main id="home-content">
+    <section class="hero" aria-labelledby="hero-title">
+      <img class="hero-art" src="assets/images/phone.png" alt="">
+      <div class="hero-copy">
+        <h1 id="hero-title">Environment <span lang="hi">बोले,</span><br><em>Fix <span lang="hi">करो</span></em> Public <i class="title-leaf" data-icon="leaf"></i></h1>
+        <p>A citizen platform <strong>to report and get</strong><br class="desktop-break"> environmental &amp; public issues fixed,<br class="desktop-break"> for a cleaner, safer and better city.</p>
+        <div class="hero-actions">
+          <a class="pill bright report-button" href="report.html"><i data-icon="camera"></i> Report Your Problem <span aria-hidden="true">→</span></a>
+          <a class="pill outline rank-button" href="leaderboard.html"><i data-icon="rank"></i><span>See Your City<br>Problems in Rank</span><span aria-hidden="true">🏆</span></a>
+        </div>
+      </div>
+      <aside class="benefits" aria-labelledby="benefits-title">
+        <h2 id="benefits-title"><i data-icon="leaf"></i><span><em>Benefits</em> of EBFK-PUBLIC</span></h2>
+        <ul>
+          <li><i data-icon="megaphone"></i><div><h3>Raise Issues Easily</h3><p>Report problems with photo, video &amp; location.</p></div></li>
+          <li><i data-icon="bolt"></i><div><h3>Faster Resolution</h3><p>Get your issue to the right authority quickly.</p></div></li>
+          <li><i data-icon="rank"></i><div><h3>See City Problems in Rank</h3><p>Discover top-reported issues in your area, ward and city.</p></div></li>
+          <li><i data-icon="sprout"></i><div><h3>Cleaner &amp; Greener City</h3><p>Help reduce pollution and improve hygiene.</p></div></li>
+          <li><i data-icon="people"></i><div><h3>Stronger Civic Participation</h3><p>Be a part of the change in your community.</p></div></li>
+        </ul>
+      </aside>
+    </section>
+
+    <section class="categories" id="categories" aria-labelledby="category-title">
+      <h2 id="category-title"><i data-icon="grid"></i> Report by Category</h2>
+      <div class="category-grid">
+        <a href="report.html?category=Roads"><i data-icon="road"></i><strong>Roads</strong><span>(Pothole, Damage)</span></a>
+        <a href="report.html?category=Waste"><i data-icon="trash"></i><strong>Waste</strong><span>(Garbage, Litter)</span></a>
+        <a href="report.html?category=Water"><i data-icon="water"></i><strong>Water</strong><span>(Leakage, Drainage)</span></a>
+        <a href="report.html?category=Streetlights"><i data-icon="light"></i><strong>Streetlights</strong><span>(Not Working)</span></a>
+        <a href="report.html?category=Environment"><i data-icon="sprout"></i><strong>Environment</strong><span>(Pollution, Trees)</span></a>
+        <a href="report.html?category=Other"><i data-icon="grid"></i><strong>More<br>Issues <span aria-hidden="true">→</span></strong></a>
+      </div>
+      <img class="landscape" src="assets/images/landscape.jpg" alt="" width="1670" height="130">
+    </section>
+  </main>
+
+  <dialog id="suggestion-dialog" aria-labelledby="suggestion-title">
+    <form id="suggestion-form">
+      <button class="close" type="button" data-close aria-label="Close">×</button>
+      <h2 id="suggestion-title">Your Suggestions</h2>
+      <p>Share an idea for improving your city or this platform. Suggestions are saved on this device.</p>
+      <label>Suggestion<textarea name="suggestion" rows="4" maxlength="500" required></textarea></label>
+      <button class="pill bright" type="submit">Save Suggestion</button>
+      <p class="form-status" role="status"></p>
+    </form>
+    <ul id="saved-suggestions" aria-label="Saved suggestions" hidden></ul>
+  </dialog>
+
+  <div id="notice" role="status"></div>
+</body>
+</html>

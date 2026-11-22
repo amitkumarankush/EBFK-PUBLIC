@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#03180b">
+  <title>Explore Reports | EBFK-PUBLIC</title>
+  <link rel="icon" href="assets/images/logo.png">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/account.css">
+  <link rel="stylesheet" href="css/explore.css">
+  <script src="js/navigation.js" defer></script>
+  <script src="js/account.js" defer></script>
+  <script src="js/script.js" defer></script>
+  <script src="js/explore.js" defer></script>
+</head>
+<body class="explore-view">
+  <header class="site-header" id="home">
+    <a class="brand" href="index.html#home" aria-label="EBFK-PUBLIC home">
+      <img src="assets/images/logo.png" alt="">
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="header-menu">
+      <i data-icon="menu"></i> Menu
+    </button>
+    <div class="header-menu" id="header-menu">
+      <div class="nav-scroll">
+        <button class="nav-arrow" type="button" data-scroll="-1" aria-label="Scroll navigation left" aria-controls="main-nav"><i data-icon="left"></i></button>
+        <nav id="main-nav" aria-label="Main navigation">
+          <a href="index.html#home"><i data-icon="home"></i> Home</a>
+          <a href="report.html"><i data-icon="camera"></i> Report</a>
+          <a href="leaderboard.html"><i data-icon="rank"></i> City Problems</a>
+          <a href="explore.html"><i data-icon="layers"></i> Explore</a>
+          <a href="leaderboard.html"><i data-icon="trophy"></i> Leaderboard</a>
+          <button type="button" data-suggest><i data-icon="comment"></i> Your Suggestions</button>
+        </nav>
+        <button class="nav-arrow" type="button" data-scroll="1" aria-label="Scroll navigation right" aria-controls="main-nav"><i data-icon="right"></i></button>
+      </div>
+    </div>
+    <div class="header-account">
+      <div class="header-account-buttons">
+        <button class="pill bright" type="button" data-account-view="signup" aria-haspopup="dialog">Sign Up</button>
+      </div>
+      <button class="profile-button" type="button" aria-label="Your profile" aria-haspopup="dialog" hidden><i data-icon="user"></i></button>
+    </div>
+  </header>
+
+  <main class="explore-page" aria-labelledby="explore-title">
+    <header class="explore-intro">
+      <div>
+        <h1 id="explore-title">Explore Reports</h1>
+        <p>Browse environmental and public issues reported by the community.</p>
+      </div>
+      <a class="pill bright explore-report" href="report.html"><i data-icon="camera"></i> Report an Issue</a>
+    </header>
+    <section aria-labelledby="explore-feed-title">
+      <div class="explore-feed-heading">
+        <div>
+          <h2 id="explore-feed-title">Community Feed</h2>
+          <span>UI preview · Sample posts</span>
+        </div>
+        <div class="explore-location-filters" role="group" aria-label="Filter reports by location">
+          <label>State <select id="explore-state"><option value="">All states</option></select></label>
+          <label>City <select id="explore-city"><option value="">All cities</option></select></label>
+        </div>
+      </div>
+      <div class="explore-feed">
+        <article class="explore-post explore-post-media" id="sample-road" data-post-id="sample-road" data-state="Bihar" data-city="Patna">
+          <div class="post-copy">
+            <header class="post-header">
+              <span class="post-avatar" aria-hidden="true"><i data-icon="user"></i></span>
+              <div class="post-author">
+                <div><strong>Aarav S.</strong><span class="post-date">Sample post</span></div>
+                <button class="post-location" type="button" data-map-location="Gandhi Maidan, Patna, Bihar, India" aria-haspopup="dialog"><i data-icon="pin"></i> Gandhi Maidan, Patna</button>
+              </div>
+              <div class="post-labels">
+                <span class="post-category"><i data-icon="road"></i> Roads</span>
+                <span class="post-severity severity-critical"><span class="visually-hidden">Severity: </span>Critical</span>
+              </div>
+            </header>
+            <div class="post-body">
+              <h3>Water-filled pothole near the crossing</h3>
+              <p>Rainwater is hiding a deep pothole near the curb. There is little room to avoid it when turning into the residential lane.</p>
+            </div>
+          </div>
+          <figure class="post-gallery" data-gallery>
+            <div class="post-slides" tabindex="0" aria-label="Sample report photos. Use the left and right arrow keys to browse.">
+              <button class="photo-open" type="button" aria-label="Enlarge photo 1" aria-haspopup="dialog"><img src="assets/images/explore-road-wide.jpg" alt="Wide view of a water-filled pothole beside the curb" width="1448" height="1086"></button>
+              <button class="photo-open" type="button" aria-label="Enlarge photo 2" aria-haspopup="dialog"><img src="assets/images/explore-road-close.jpg" alt="Closer view of the pothole and surrounding broken asphalt" width="1448" height="1086"></button>
+            </div>
+            <figcaption>
+              <span>Sample photos</span>
+              <div class="gallery-controls">
+                <button type="button" data-gallery-step="-1" aria-label="Previous photo" aria-disabled="true"><i data-icon="left"></i></button>
+                <span class="gallery-count" aria-live="polite">1 / 2</span>
+                <button type="button" data-gallery-step="1" aria-label="Next photo"><i data-icon="right"></i></button>
+              </div>
+            </figcaption>
+          </figure>
+        </article>
+        <article class="explore-post" id="sample-water" data-post-id="sample-water" data-state="Bihar" data-city="Patna">
+          <header class="post-header">
+            <span class="post-avatar" aria-hidden="true"><i data-icon="user"></i></span>
+            <div class="post-author">
+              <div><strong>Meera K.</strong><span class="post-date">Sample post</span></div>
+              <button class="post-location" type="button" data-map-location="Maurya Lok Complex, Patna, Bihar, India" aria-haspopup="dialog"><i data-icon="pin"></i> Maurya Lok Complex, Patna</button>
+            </div>
+            <div class="post-labels">
+              <span class="post-category"><i data-icon="water"></i> Water</span>
+              <span class="post-severity severity-high"><span class="visually-hidden">Severity: </span>High</span>
+            </div>
+          </header>
+          <div class="post-body">
+            <h3>Water spilling over the footpath</h3>
+            <p>Water from a pipe near the market entrance has been pooling across the pavement since morning.</p>
+          </div>
+        </article>
+        <article class="explore-post" id="sample-lights" data-post-id="sample-lights" data-state="Bihar" data-city="Patna">
+          <header class="post-header">
+            <span class="post-avatar" aria-hidden="true"><i data-icon="user"></i></span>
+            <div class="post-author">
+              <div><strong>Kabir R.</strong><span class="post-date">Sample post</span></div>
+              <button class="post-location" type="button" data-map-location="Patna Junction, Patna, Bihar, India" aria-haspopup="dialog"><i data-icon="pin"></i> Patna Junction, Patna</button>
+            </div>
+            <div class="post-labels">
+              <span class="post-category"><i data-icon="light"></i> Streetlights</span>
+              <span class="post-severity severity-high"><span class="visually-hidden">Severity: </span>High</span>
+            </div>
+          </header>
+          <div class="post-body">
+            <h3>Streetlights out near the bus stop</h3>
+            <p>Two lights near the crossing are out, making it hard for drivers to see pedestrians after sunset.</p>
+          </div>
+        </article>
+        <article class="explore-post" id="sample-waste" data-post-id="sample-waste" data-state="Bihar" data-city="Patna">
+          <header class="post-header">
+            <span class="post-avatar" aria-hidden="true"><i data-icon="user"></i></span>
+            <div class="post-author">
+              <div><strong>Ananya V.</strong><span class="post-date">Sample post</span></div>
+              <button class="post-location" type="button" data-map-location="Patna Market, Patna, Bihar, India" aria-haspopup="dialog"><i data-icon="pin"></i> Patna Market, Patna</button>
+            </div>
+            <div class="post-labels">
+              <span class="post-category"><i data-icon="trash"></i> Waste</span>
+              <span class="post-severity severity-medium"><span class="visually-hidden">Severity: </span>Medium</span>
+            </div>
+          </header>
+          <div class="post-body">
+            <h3>Overflowing bins near the market</h3>
+            <p>Waste from full bins has spilled across the pedestrian entrance.</p>
+          </div>
+        </article>
+        <article class="explore-post" id="sample-branch" data-post-id="sample-branch" data-state="Bihar" data-city="Patna">
+          <header class="post-header">
+            <span class="post-avatar" aria-hidden="true"><i data-icon="user"></i></span>
+            <div class="post-author">
+              <div><strong>Dev P.</strong><span class="post-date">Sample post</span></div>
+              <button class="post-location" type="button" data-map-location="Eco Park, Patna, Bihar, India" aria-haspopup="dialog"><i data-icon="pin"></i> Eco Park, Patna</button>
+            </div>
+            <div class="post-labels">
+              <span class="post-category"><i data-icon="sprout"></i> Environment</span>
+              <span class="post-severity severity-medium"><span class="visually-hidden">Severity: </span>Medium</span>
+            </div>
+          </header>
+          <div class="post-body">
+            <h3>Fallen branch blocking the walkway</h3>
+            <p>A large branch is blocking part of the path near the park entrance.</p>
+          </div>
+        </article>
+        <article class="explore-post" id="sample-crossing" data-post-id="sample-crossing" data-state="Bihar" data-city="Patna">
+          <header class="post-header">
+            <span class="post-avatar" aria-hidden="true"><i data-icon="user"></i></span>
+            <div class="post-author">
+              <div><strong>Riya G.</strong><span class="post-date">Sample post</span></div>
+              <button class="post-location" type="button" data-map-location="Patna Museum, Patna, Bihar, India" aria-haspopup="dialog"><i data-icon="pin"></i> Patna Museum, Patna</button>
+            </div>
+            <div class="post-labels">
+              <span class="post-category"><i data-icon="road"></i> Roads</span>
+              <span class="post-severity severity-medium"><span class="visually-hidden">Severity: </span>Medium</span>
+            </div>
+          </header>
+          <div class="post-body">
+            <h3>Faded pedestrian crossing</h3>
+            <p>The crossing markings are hard to see when approaching from the main road.</p>
+          </div>
+        </article>
+      </div>
+      <p id="explore-location-empty" role="status" hidden>No posts match this location.</p>
+      <p class="feed-note">Sign in to confirm a report once per account. Confirmations are saved in this browser.</p>
+    </section>
+  </main>
+
+  <template id="post-feedback-template">
+    <footer class="post-feedback">
+      <div class="post-reactions" role="group" aria-label="Report feedback">
+        <button type="button" data-reaction="confirm" aria-pressed="false">I can confirm</button>
+        <button type="button" data-reaction="review" aria-pressed="false">Needs verification</button>
+        <button class="share-post" type="button">Share Post</button>
+      </div>
+      <input class="share-post-link" type="url" aria-label="Link to this post" readonly hidden>
+      <p class="feedback-status" role="status"></p>
+    </footer>
+  </template>
+
+  <dialog class="photo-viewer" id="photo-viewer" aria-labelledby="photo-viewer-title">
+    <button class="close" type="button" data-close aria-label="Close photos" autofocus>×</button>
+    <h2 id="photo-viewer-title">Report photos</h2>
+    <figure class="photo-viewer-gallery">
+      <div class="post-slides" tabindex="0" aria-label="Full-size photos. Use the left and right arrow keys to browse."></div>
+      <figcaption class="gallery-controls">
+        <button type="button" data-gallery-step="-1" aria-label="Previous photo"><i data-icon="left"></i></button>
+        <span class="gallery-count" aria-live="polite"></span>
+        <button type="button" data-gallery-step="1" aria-label="Next photo"><i data-icon="right"></i></button>
+      </figcaption>
+    </figure>
+  </dialog>
+
+  <dialog class="explore-map" id="explore-map" aria-labelledby="explore-map-title">
+    <button class="close" type="button" data-close aria-label="Close map">×</button>
+    <div class="explore-map-heading">
+      <h2 id="explore-map-title">Report location</h2>
+      <p id="explore-map-address"></p>
+    </div>
+    <iframe id="explore-map-frame" title="Google Maps preview" referrerpolicy="no-referrer"></iframe>
+    <div class="explore-map-actions">
+      <a class="pill bright" id="explore-map-link" target="_blank" rel="noopener noreferrer">Open in Google Maps</a>
+    </div>
+  </dialog>
+
+  <dialog id="suggestion-dialog" aria-labelledby="suggestion-title">
+    <form id="suggestion-form">
+      <button class="close" type="button" data-close aria-label="Close">×</button>
+      <h2 id="suggestion-title">Your Suggestions</h2>
+      <p>Share an idea for improving your city or this platform. Suggestions are saved on this device.</p>
+      <label>Suggestion<textarea name="suggestion" rows="4" maxlength="500" required></textarea></label>
+      <button class="pill bright" type="submit">Save Suggestion</button>
+      <p class="form-status" role="status"></p>
+    </form>
+    <ul id="saved-suggestions" aria-label="Saved suggestions" hidden></ul>
+  </dialog>
+</body>
+</html>
