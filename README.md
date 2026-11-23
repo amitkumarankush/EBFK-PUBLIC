@@ -15,10 +15,14 @@ stored in MongoDB collections. Accounts,
 sessions, opinions, comments, suggestions, and confirmations are separate
 collections. Browser-only prototype data is not uploaded automatically.
 
-The website lives in `frontend/`, the Node.js application in `backend/`,
-and the Vercel adapter in `api/`. Public URLs stay the same.
+The website lives in `frontend/` and the Node.js application in `backend/`.
+Vercel builds only the static frontend and proxies `/api/*` to Render,
+so public URLs and browser session cookies stay on the website's origin.
+On Render, use the repository root, build with `npm ci`, and start with
+`BIND_ADDRESS=0.0.0.0 COMMUNITY_SECURE_COOKIE=1 npm start`.
+Use `/api/health` as the Render health check.
 
-Set `CLOUDINARY_URL` in the local ignored `.env` file and in the Vercel
+Set `CLOUDINARY_URL` in the local ignored `.env` file and in the Render
 server environment to store new report photos in the `EBFK-PUBLIC` folder.
 Use a rotated API secret if a credential was shared in chat. The frontend
 never receives the secret. Cloudinary photos are delivered by CDN redirects.

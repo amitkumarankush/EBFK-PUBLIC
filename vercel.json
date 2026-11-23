@@ -2,10 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "builds": [
     {
-      "src": "api/index.mjs",
-      "use": "@vercel/node"
-    },
-    {
       "src": "frontend/*.html",
       "use": "@vercel/static"
     },
@@ -29,7 +25,7 @@
     },
     {
       "src": "^/api/(.*)$",
-      "dest": "/api/index.mjs?__ebfk_path=$1"
+      "dest": "https://ebfk-public.onrender.com/api/$1"
     },
     {
       "src": "^/([a-z-]+\\.html)$",
@@ -42,8 +38,5 @@
     {
       "handle": "filesystem"
     }
-  ],
-  "env": {
-    "GOOGLE_CLIENT_ID": "47216225838-9r642bgot5vggfqf1dhq4jrgjq347e5r.apps.googleusercontent.com"
-  }
+  ]
 }
