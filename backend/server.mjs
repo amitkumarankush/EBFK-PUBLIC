@@ -51,7 +51,7 @@ async function processPendingRisk() {
       if (!report) break;
       let result;
       const inputKey = createHash('sha256').update(JSON.stringify([
-        1, aiConfig.model, report.category,
+        2, aiConfig.model, report.category,
         report.evidence.map(({type,hash,url})=>[type,hash || url])
       ])).digest('hex');
       const previous = report.riskAssessment;

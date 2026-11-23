@@ -10,6 +10,7 @@ const rankDetails = document.querySelector('#rank-details-heading');
 const rankDetailsContent = document.querySelector('#rank-details-content');
 const rankDetailsEmpty = document.querySelector('#rank-details-empty');
 const rankDetailsDescription = document.querySelector('#rank-details-description');
+const rankDetailsAssessment = document.querySelector('#rank-details-assessment');
 const rankEvidence = document.querySelector('#rank-evidence');
 const rankReporter = document.querySelector('#rank-reporter');
 const rankTopicsArea = document.querySelector('#rank-topics-area');
@@ -125,7 +126,8 @@ function matchesRankArea(report) {
 
 function weightedReportScore(report) {
   const likes = Math.max(0, Number(report.likeCount) || 0);
-  return riskScore(report) * 20 + 20 * (likes / (likes + 20));
+  const score = report.riskAssessment?.score ?? [0,1,4,7,9][riskScore(report)];
+  return score * 8 + 20 * (likes / (likes + 20));
 }
 
 function riskScore(report) {
@@ -193,6 +195,9 @@ function showProblemDetails(report) {
   rankDetailsEmpty.hidden = !!report;
   rankDetails.textContent = report?.title || report?.description || report?.category || 'Problem details';
   rankDetailsDescription.textContent = report?.title ? report.description || '' : '';
+  const reason = report?.riskAssessment?.reason;
+  rankDetailsAssessment.hidden = !reason;
+  rankDetailsAssessment.textContent = reason ? 'AI assessment: ' + reason : '';
   renderMap(report);
   if (!report) return;
   rankReporter.append(reporterBadge(report));
@@ -244,8 +249,9 @@ function renderLeaderboard() {
     report.category === category || report.categoryDetail === category);
   renderRankRegions(reports);
   const pollution = reports.filter(report => pollutionCategories.includes(report.category));
-  reports.sort((a, b) => weightedReportScore(b) - weightedReportScore(a) || riskScore(b) - riskScore(a) || (b.createdAt || 0) - (a.createdAt || 0));
-  const top = reports.slice(0, 100);
+  reports.sort((a, b) => riskScore(b) - riskScore(a) || weightedReportScore(b) - weightedReportScore(a) ||
+    (b.createdAt || 0) - (a.createdAt || 0));
+  const top = reports.slice(0, 10);
   const showing = `Showing ${top.length} of ${reports.length} reports in this area from the last 10 days.`;
   if (showDemo) rankDescription.textContent = `Illustrative Patna reports with approximate map pins. ${showing}`;
   else if (reportLoadFailed) rankDescription.textContent = 'Saved reports could not be loaded. Reopen the leaderboard to retry.';
@@ -281,7 +287,7 @@ function renderLeaderboard() {
     button.setAttribute('aria-pressed', String(report === selectedReport));
     const rank = document.createElement('span');
     rank.className = 'rank-position';
-    rank.textContent = index + 1;
+    rank.textContent = '#' + (index + 1);
     const info = document.createElement('span');
     const problem = document.createElement('strong');
     problem.textContent = report.title || report.description || report.category;
@@ -291,7 +297,9 @@ function renderLeaderboard() {
     const risk = document.createElement('span');
     risk.className = 'rank-risk';
     risk.dataset.level = riskScore(report);
-    risk.textContent = riskLevels[riskScore(report)];
+    const score = report.riskAssessment?.score;
+    risk.textContent = riskLevels[riskScore(report)] + (Number.isInteger(score) ? ' · ' + score + '/10' : '');
+    if (report.riskAssessment?.reason) risk.title = report.riskAssessment.reason;
     const arrow = document.createElement('span');
     arrow.className = 'rank-row-arrow';
     arrow.setAttribute('aria-hidden', 'true');
