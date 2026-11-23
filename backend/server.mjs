@@ -4,6 +4,7 @@ import { handleCommunity, recordMergeNotification, accountForRequest, communityS
 import { createHash, randomUUID } from 'node:crypto';
 import { assessReportRisk } from './report-risk.mjs';
 import { attachmentGps, verifyReportLocation } from './report-verification.mjs';
+import { hasSyntheticImageIndicators } from './report-vision.mjs';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -32,8 +33,8 @@ function permitsRequest(req, path) {
 function reportVisitor(req) {
   return (req.headers.cookie ?? '').match(/(?:^|; )ebfk_visitor=([a-f0-9-]{36})(?:;|$)/)?.[1] ?? '';
 }
-const aiConfig = process.env.REPORT_AI_ENABLED === '1' && process.env.OPENAI_API_KEY
-  ? {apiKey:process.env.OPENAI_API_KEY, model:process.env.REPORT_AI_MODEL || 'gpt-4.1-mini'} : null;
+const deepSeek = {apiKey:process.env.DEEPSEEK_API_KEY?.trim(), model:process.env.REPORT_AI_MODEL?.trim() || 'deepseek-flash'};
+const aiConfig = process.env.REPORT_AI_ENABLED === '1' && deepSeek.apiKey ? deepSeek : null;
 let processingRisk = false;
 
 function notifyReportChange() {
@@ -109,6 +110,25 @@ async function saveReport(req, res) {
     files.push({type:file.type,content});
   }
   for (const file of files) file.hash = createHash('sha256').update(file.content).digest('hex');
+  if (deepSeek.apiKey) {
+    if (files.some(file => !file.type.startsWith('image/'))) {
+      return json(res,422,{error:'This report requires original photos. Video provenance is not supported.'});
+    }
+    if (files.some(file => file.content.length > 32 * 1024 * 1024)) {
+      return json(res,422,{error:'Each photo must be 32 MB or smaller for screening.'});
+    }
+    try {
+      const uniquePhotos = new Map(files.map(file=>[file.hash,file]));
+      const signal = AbortSignal.timeout(18000);
+      for (const file of uniquePhotos.values()) {
+        if (await hasSyntheticImageIndicators(file,{...deepSeek,signal})) {
+          return json(res,422,{error:'This photo appears to be AI-generated. Please upload a real photo.'});
+        }
+      }
+    } catch {
+      return json(res,503,{error:'Photo checks did not complete. Try again before publishing.'});
+    }
+  }
   record.verification = verifyReportLocation(record.coordinates, files);
   record.risk = 'Unrated';
   record.riskAssessment = {status:aiConfig ? 'pending' : 'review'};
@@ -119,7 +139,7 @@ async function saveReport(req, res) {
   }
   notifyReportChange();
   processPendingRisk().catch(() => console.error('Report assessment queue failed.'));
-  return json(res,201,result);
+  return json(res,201,{...result,...!result.merged && {verification:record.verification}});
 }
 
 export async function handleRequest(req,res) {
@@ -159,7 +179,8 @@ export async function handleRequest(req,res) {
       return json(res,200,{gps:attachmentGps(photo) ?? null,verification:verifyReportLocation(coordinates,[photo])});
     }
     if (await handleCommunity(req,res,url,json,notifyReportChange,
-      async id => (await getReportStore()).exists(id))) return;
+      async id => (await getReportStore()).exists(id),
+      async id => (await getReportStore()).confirmationLocation(id))) return;
     if (req.method === 'POST' && path === '/api/reports') {
       if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? '')) return json(res,415,{error:'Expected JSON.'});
       return await saveReport(req,res);

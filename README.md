@@ -41,10 +41,21 @@ The server checks the original bytes for GPS data before storing files.
 - Same-category reports with matching evidence within 150 metres merge
   into an existing report. Visually similar but different files do not
   auto-merge. The submitter gets the combined report link.
-- Set `REPORT_AI_ENABLED=1` and `OPENAI_API_KEY` to enable optional visual
-  risk assessment. `REPORT_AI_MODEL` defaults to `gpt-4.1-mini`. Up to four
+- Set `REPORT_AI_ENABLED=1` and `DEEPSEEK_API_KEY` to enable optional visual
+  risk assessment. `REPORT_AI_MODEL` defaults to `deepseek-flash`. Up to four
   supported photos, each at most 8 MB, are sent per report. Without an
   assessment the report remains Unrated.
+- Setting `DEEPSEEK_API_KEY` enables screening before publication.
+  Import `backend/render.deepseek.env.example` after filling in
+  your key privately. This mode accepts photos only. Photos are sent to
+  DeepSeek for visual screening. An incomplete check or a likely-synthetic
+  result blocks publication. Visual screening can make mistakes and cannot
+  prove a photo's origin.
+- A GPS match requires at least one readable attachment location and all
+  readable locations within 150 metres of the report pin. Missing GPS or
+  a mismatch allows publication with a Not verified label. Three distinct
+  signed-in accounts with matching profile city and state can earn a
+  Community verification label. Report authors cannot confirm their own posts.
 - Severity contributes 80% of the Leaderboard score. Browser likes
   contribute at most 20% and never outrank a higher severity tier.
 

@@ -1560,21 +1560,26 @@ let sharedSse;
 
 function makeSharedOpinion({ _id, title, description, author, city, state, reportId }) {
   const article = document.createElement('article');
-  article.className = 'opinion-card';
+  article.className = 'opinion-card shared-opinion-card';
+  const content = document.createElement('div');
+  content.className = 'shared-opinion-content';
+  article.append(content);
   const heading = document.createElement('h3');
   heading.textContent = title;
   const byline = document.createElement('p');
   byline.textContent = [author,city,state].filter(Boolean).join(' · ');
   const copy = document.createElement('p');
   copy.textContent = description;
-  article.append(heading,byline,copy);
+  content.append(heading,byline,copy);
   if (Number.isSafeInteger(reportId)) {
     const link = document.createElement('a');
     link.href = 'explore.html#report-' + reportId;
     link.textContent = 'Open original report and photos';
-    article.append(link);
+    content.append(link);
     fetch('/api/reports/' + reportId).then(response => response.ok ? response.json() : null).then(report => {
       if (!report) return;
+      const gallery = document.createElement('div');
+      gallery.className = 'shared-opinion-gallery';
       for (const media of report.evidence || []) {
         if (!media.type.startsWith('image/') || !/^\/api\/media\/\d+$/.test(media.url)) continue;
         const photo = document.createElement('img');
@@ -1582,8 +1587,10 @@ function makeSharedOpinion({ _id, title, description, author, city, state, repor
         photo.alt = 'Photo from linked report';
         photo.loading = 'lazy';
         photo.className = 'shared-opinion-photo';
-        article.insertBefore(photo,link);
+        photo.decoding = 'async';
+        gallery.append(photo);
       }
+      if (gallery.childElementCount) article.append(gallery);
     }).catch(() => {});
   }
   const details = document.createElement('details');
@@ -1647,7 +1654,7 @@ function makeSharedOpinion({ _id, title, description, author, city, state, repor
     finally { button.disabled = false; }
   });
   details.append(summary,comments,moreComments,form);
-  article.append(details);
+  content.append(details);
   return article;
 }
 

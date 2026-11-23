@@ -42,23 +42,33 @@ export function getReportStore() {
       const reportIds = rows.map(row=>row._id);
       const confirmedIds = req && rows.length
         ? accountForRequest(req,db).then(account => account
-          ? db.collection('confirmations').distinct('reportId',{accountId:account._id,reportId:{$in:reportIds}})
+          ? db.collection('confirmations').distinct('reportId',{accountId:account._id,local:true,reportId:{$in:reportIds}})
           : [])
         : [];
       const ids = visitor && rows.length
         ? likes.distinct('reportId',{visitor,reportId:{$in:reportIds}})
         : [];
-      const [liked,confirmed] = await Promise.all([ids,confirmedIds]);
+      const communityCounts = req && rows.length
+        ? db.collection('confirmations').aggregate([
+          {$match:{reportId:{$in:reportIds},local:true}},
+          {$group:{_id:'$reportId',count:{$sum:1}}}
+        ]).toArray()
+        : [];
+      const [liked,confirmed,counts] = await Promise.all([ids,confirmedIds,communityCounts]);
       const likedSet = new Set(liked);
       const confirmedSet = new Set(confirmed);
+      const countsByReport = new Map(counts.map(({_id,count})=>[_id,count]));
       return rows.map(row=>({
         ...publicReport(row,likedSet),
-        ...(req && {confirmed:confirmedSet.has(row._id)})
+        ...(req && {confirmed:confirmedSet.has(row._id),communityConfirmations:countsByReport.get(row._id) ?? 0})
       }));
     }
     return {
       async ping() { await db.command({ping:1}); },
       async exists(id) { return Boolean(await reports.findOne({_id:id},{projection:{_id:1}})); },
+      async confirmationLocation(id) {
+        return reports.findOne({_id:id},{projection:{city:1,state:1,accountId:1,'reporter.email':1}});
+      },
       async get(id,visitor,req) {
         const report=await reports.findOne({_id:id});
         return report ? (await expose([report],visitor,req))[0] : null;

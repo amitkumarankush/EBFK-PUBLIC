@@ -1698,3 +1698,18 @@
 #shared-opinions-panel .opinion-card { padding: .9rem; overflow-wrap: anywhere; }
 #shared-opinions-panel form { max-width: 32rem; }
 .shared-opinion-photo { width: min(180px,100%); max-height: 130px; object-fit: cover; border-radius: .5rem; }
+.shared-opinion-card {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+}
+
+.shared-opinion-content { min-width: 0; overflow-wrap: anywhere; }
+.shared-opinion-gallery { display: grid; gap: .5rem; min-width: 0; }
+.shared-opinion-gallery .shared-opinion-photo { width: 100%; object-fit: contain; }
+
+@media (min-width: 760px) {
+  .shared-opinion-card:has(.shared-opinion-gallery) {
+    grid-template-columns: minmax(0, 1fr) minmax(12rem, 28%);
+  }
+}

@@ -733,6 +733,7 @@ reportForm.addEventListener('submit', async event => {
   reportSubmit.disabled = true;
   const fieldsets = [...reportForm.querySelectorAll('fieldset')];
   fieldsets.forEach(fieldset => { fieldset.disabled = true; });
+  if (sharedReportsEnabled) reportStatus.textContent = 'Checking evidence and submitting your report…';
   try {
     let publication;
     if (sharedReportsEnabled) publication = await saveSharedReport(record);
@@ -753,7 +754,10 @@ reportForm.addEventListener('submit', async event => {
     renderTags();
     updateDescriptionCount();
     centerReportMap(null);
-    reportStatus.textContent = publication?.merged ? 'Your report was merged with an existing report for the same issue. ' : sharedReportsEnabled ? 'Report published to Explore.' : 'Report saved in this browser.';
+    reportStatus.textContent = publication?.merged ? 'Your report was merged with an existing report for the same issue. '
+      : publication?.verification?.status === 'verified' ? 'Report published to Explore. Verified by GPS match.'
+      : publication ? 'Report published to Explore. Not verified. Three local accounts can confirm it.'
+      : 'Report saved in this browser.';
     if (publication?.merged) {
       const link = document.createElement('a');
       link.href = 'explore.html#report-' + publication.id;

@@ -71,7 +71,7 @@ export async function recordMergeNotification(req, reportId) {
   });
 }
 
-export async function handleCommunity(req,res,url,json,notify,reportExists) {
+export async function handleCommunity(req,res,url,json,notify,reportExists,confirmationLocation) {
   if (!url.pathname.startsWith('/api/community/')) return false;
   try {
     const parts=url.pathname.slice('/api/community/'.length).split('/');
@@ -318,21 +318,33 @@ export async function handleCommunity(req,res,url,json,notify,reportExists) {
     if (resource==='confirmations' && !id && ['GET','POST'].includes(method)) {
       const reportId=method==='POST' ? (await readBody(req)).reportId : Number(url.searchParams.get('reportId'));
       if (!Number.isSafeInteger(reportId) || reportId<1) throw failure(400,'Invalid report.');
-      if (!await reportExists(reportId)) throw failure(404,'Report unavailable.');
       if (method==='GET') {
+        if (!await reportExists(reportId)) throw failure(404,'Report unavailable.');
         const user=await account();
-        const confirmed=user && await collection('confirmations').findOne({reportId,accountId:user._id});
+        const confirmed=user && await collection('confirmations').findOne({reportId,accountId:user._id,local:true});
         return send(200,{confirmed:Boolean(confirmed)});
       }
       const user=await requireAccount();
+      const report=await confirmationLocation(reportId);
+      if (!report) throw failure(404,'Report unavailable.');
+      if (report.accountId?.equals(user._id) || report.reporter?.email === user.email) {
+        throw failure(403,'You cannot confirm your own report.');
+      }
+      const locationKey = value => value?.trim().toLowerCase() || '';
+      if (!locationKey(report.city) || !locationKey(report.state) ||
+          locationKey(report.city) !== locationKey(user.city) || locationKey(report.state) !== locationKey(user.state)) {
+        throw failure(403,'Only accounts with the same city and state in their profile can confirm this report.');
+      }
+      const confirmations=collection('confirmations');
       try {
-        await collection('confirmations').insertOne({reportId,accountId:user._id,createdAt:Date.now()});
+        await confirmations.updateOne({reportId,accountId:user._id},
+          {$set:{local:true},$setOnInsert:{createdAt:Date.now()}},{upsert:true});
       } catch (error) {
-        if (error.code===11000) return send(200,{confirmed:true,alreadyConfirmed:true});
-        throw error;
+        if (error.code!==11000) throw error;
       }
       notify();
-      return send(201,{confirmed:true});
+      const communityConfirmations=await confirmations.countDocuments({reportId,local:true});
+      return send(200,{confirmed:true,communityConfirmations});
     }
     return send(404,{error:'Community route unavailable.'});
   } catch (error) {

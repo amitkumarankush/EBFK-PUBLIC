@@ -137,7 +137,12 @@ if (sharedReportsEnabled) {
   const badge = document.createElement('span');
   const matched = record.verification?.status === 'verified';
   badge.className = 'post-category';
-  badge.textContent = matched ? 'Verified · GPS match' : 'Not verified';
+  function showVerification(count) {
+    badge.textContent = matched ? 'Verified · GPS match'
+      : count >= 3 ? 'Verified · Community'
+      : 'Not verified · ' + count + '/3 local confirmations';
+  }
+  showVerification(record.communityConfirmations ?? 0);
   const risk = document.createElement('span');
   risk.className = 'post-severity severity-' + (record.risk || 'unrated').toLowerCase();
   risk.textContent = record.riskAssessment?.status === 'pending' ? 'Assessing risk' : (record.risk || 'Unrated');
@@ -199,7 +204,8 @@ if (sharedReportsEnabled) {
     confirmReport.addEventListener('click', async () => {
       confirmReport.disabled = true;
       try {
-        await requestCommunity('confirmations',{reportId:record.id});
+        const result = await requestCommunity('confirmations',{reportId:record.id});
+        showVerification(result.communityConfirmations ?? 0);
         markConfirmed();
       } catch (error) {
         status.textContent = error.message;
