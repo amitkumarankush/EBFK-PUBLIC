@@ -151,16 +151,23 @@ async function finishGoogleSignIn({credential}) {
   }
 }
 
+let googleClientLoading;
+
 function loadGoogleClient() {
   if (window.google?.accounts?.id) return Promise.resolve();
-  return new Promise((resolve,reject) => {
+  if (googleClientLoading) return googleClientLoading;
+  googleClientLoading = new Promise((resolve,reject) => {
     const script = document.createElement('script');
     script.src = 'https://accounts.google.com/gsi/client';
     script.async = true;
     script.onload = resolve;
     script.onerror = () => {script.remove(); reject(new Error('Google sign-in could not load.'));};
     document.head.append(script);
+  }).catch(error => {
+    googleClientLoading = undefined;
+    throw error;
   });
+  return googleClientLoading;
 }
 
 function renderGoogleEntry() {
@@ -169,8 +176,11 @@ function renderGoogleEntry() {
   googleSetupExpires = Date.now() + 240000;
   googleButton.replaceChildren();
   googleAuthStatus.textContent = 'Loading Google sign-in…';
-  googleSetup = requestCommunity('account/google-config').then(async ({clientId,nonce}) => {
-    await loadGoogleClient();
+  googleSetup = Promise.all([
+    requestCommunity('account/google-config'),
+    loadGoogleClient()
+  ]).then(([{clientId,nonce}]) => {
+    if (communityAccount) return;
     window.google.accounts.id.initialize({
       client_id:clientId, nonce, callback:finishGoogleSignIn, ux_mode:'popup'
     });
@@ -278,7 +288,10 @@ try {
 } catch {}
 
 if (/^https?:$/.test(location.protocol)) {
+  const initialAccount = communityAccount;
+  renderGoogleEntry();
   requestCommunity('account').then(({account}) => {
+    if (communityAccount !== initialAccount) return;
     if (account) {
       setCommunityAccount(account);
     } else {

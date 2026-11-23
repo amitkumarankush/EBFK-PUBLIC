@@ -74,14 +74,21 @@ export async function recordMergeNotification(req, reportId) {
 export async function handleCommunity(req,res,url,json,notify,reportExists) {
   if (!url.pathname.startsWith('/api/community/')) return false;
   try {
-    const {db,ObjectId}=await communityStore();
-    const collection=name=>db.collection(name);
     const parts=url.pathname.slice('/api/community/'.length).split('/');
     const [resource,id,nested]=parts;
     const method=req.method;
     const cookie=(req.headers.cookie??'').match(/(?:^|;\s*)ebfk_session=([a-f0-9]{64})(?:;|$)/)?.[1];
     const secure=req.socket.encrypted || process.env.COMMUNITY_SECURE_COOKIE==='1' ? '; Secure' : '';
     const send=(status,value)=>{json(res,status,value);return true;};
+    const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
+    if (resource==='account' && !nested && method==='GET' && id==='google-config') {
+      if (!googleClientId) return send(503,{error:'Google sign-in is not configured on this server.'});
+      const nonce=randomBytes(32).toString('hex');
+      res.setHeader('Set-Cookie','ebfk_google_nonce='+nonce+'; Path=/api/community/account; HttpOnly; SameSite=Strict; Max-Age=300'+secure);
+      return send(200,{clientId:googleClientId,nonce});
+    }
+    const {db,ObjectId}=await communityStore();
+    const collection=name=>db.collection(name);
     const objectId=value=>{
       if (!/^[a-f0-9]{24}$/i.test(value??'')) throw failure(400,'Invalid identifier.');
       return new ObjectId(value);
@@ -93,13 +100,6 @@ export async function handleCommunity(req,res,url,json,notify,reportExists) {
       return user;
     };
     if (resource==='account' && !nested) {
-      const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
-      if (method==='GET' && id==='google-config') {
-        if (!googleClientId) return send(503,{error:'Google sign-in is not configured on this server.'});
-        const nonce=randomBytes(32).toString('hex');
-        res.setHeader('Set-Cookie','ebfk_google_nonce='+nonce+'; Path=/api/community/account; HttpOnly; SameSite=Strict; Max-Age=300'+secure);
-        return send(200,{clientId:googleClientId,nonce});
-      }
       if (method==='POST' && id==='google') {
         if (!googleClientId) return send(503,{error:'Google sign-in is not configured on this server.'});
         const {credential}=await readBody(req);
