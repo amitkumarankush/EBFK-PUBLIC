@@ -39,6 +39,10 @@ export function getReportStore() {
     function publicReport(record, visitor) {
       const {_id, cityKey, stateKey, verified, riskLevel, ...rest} = record;
       rest.evidence = rest.evidence.map(({type,url})=>({type,url}));
+      if (rest.riskAssessment) {
+        const {status,reason,assessedAt} = rest.riskAssessment;
+        rest.riskAssessment = {status,reason,assessedAt};
+      }
       rest.liked = Boolean(visitor && visitor.has(_id));
       return {id:_id,...rest};
     }
@@ -141,12 +145,18 @@ export function getReportStore() {
         }
         return photos;
       },
-      async saveRisk(report,result) {
+      async deferRisk(report) {
+        await reports.updateOne({_id:report._id,'riskAssessment.lease':report.riskAssessment.lease},{
+          $set:{'riskAssessment.nextAt':Date.now()+day},
+          $unset:{'riskAssessment.lease':'','riskAssessment.leaseUntil':''}
+        });
+      },
+      async saveRisk(report,result,inputKey) {
         const now = Date.now();
         const $set = result ? {
           risk:result.risk,
           riskLevel:Math.max(0,riskLevels.indexOf(result.risk)),
-          riskAssessment:{status:result.status,reason:result.reason,assessedAt:now,nextAt:now+day}
+          riskAssessment:{status:result.status,reason:result.reason,inputKey,assessedAt:now,nextAt:now+day}
         } : {'riskAssessment.nextAt':now+3600000};
         const update = result ? {$set} : {$set,$unset:{'riskAssessment.lease':'','riskAssessment.leaseUntil':''}};
         const saved=await reports.updateOne({_id:report._id,'riskAssessment.lease':report.riskAssessment.lease},update);

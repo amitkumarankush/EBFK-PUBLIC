@@ -46,7 +46,8 @@ The server checks the original bytes for GPS data before storing files.
   supported photos, each at most 8 MB, are sent per report. Without an
   assessment the report remains Unrated.
   While the backend is running, it checks for due assessments every minute
-  and reassesses reports in the last 10 days every 24 hours. Failed
+  and checks reports in the last 10 days every 24 hours. It reuses the
+  previous assessment when the evidence, category, and model match. Failed
   assessments retain the previous severity and retry after an hour.
   Leaderboard totals and ranks use a rolling 10-day window.
 - Setting `DEEPSEEK_API_KEY` enables screening before publication.

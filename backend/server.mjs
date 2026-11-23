@@ -50,12 +50,21 @@ async function processPendingRisk() {
       const report = await store.claimRisk();
       if (!report) break;
       let result;
+      const inputKey = createHash('sha256').update(JSON.stringify([
+        1, aiConfig.model, report.category,
+        report.evidence.map(({type,hash,url})=>[type,hash || url])
+      ])).digest('hex');
+      const previous = report.riskAssessment;
+      if (previous.inputKey === inputKey) {
+        await store.deferRisk(report);
+        continue;
+      }
       try {
         result = await assessReportRisk(report.category, await store.riskPhotos(report), aiConfig);
       } catch {
         console.error('DeepSeek risk assessment failed. A retry is scheduled.');
       }
-      if (await store.saveRisk(report,result) && result) notifyReportChange();
+      if (await store.saveRisk(report,result,inputKey) && result) notifyReportChange();
       if (!result) break;
     }
   } finally {
