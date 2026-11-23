@@ -140,7 +140,12 @@ function riskScore(report) {
 function renderMap(report) {
   rankMap.replaceChildren();
   if (!report) return;
-  const place = [report.location, report.city, report.state].filter(Boolean).join(', ');
+  const labels = new Map();
+  for (const part of [report.location, report.city, report.state]) {
+    const label = part?.trim();
+    if (label && !labels.has(label.toLowerCase())) labels.set(label.toLowerCase(), label);
+  }
+  const place = [...labels.values()].join(', ');
   const title = document.createElement('p');
   title.className = 'rank-map-place';
   title.textContent = place;
@@ -296,7 +301,10 @@ function renderLeaderboard() {
     const problem = document.createElement('strong');
     problem.textContent = report.title || report.description || report.category;
     const detail = document.createElement('small');
-    detail.textContent = [report.location, report.city, report.category].filter(Boolean).join(' · ');
+    const location = report.location?.trim();
+    const city = report.city?.trim();
+    const distinctCity = location?.toLowerCase() === city?.toLowerCase() ? '' : city;
+    detail.textContent = [location, distinctCity, report.category].filter(Boolean).join(' · ');
     info.append(problem, detail, reporterBadge(report));
     const risk = document.createElement('span');
     risk.className = 'rank-risk';
