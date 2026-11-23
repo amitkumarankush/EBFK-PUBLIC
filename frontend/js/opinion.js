@@ -18,7 +18,118 @@
     MY_OPINIONS: 'ebfk-public:my-opinions'
   };
 
-  // Initial Seed Data (Community Opinions)
+  // Initial Seed Data (Community Opinions matching reference design)
+  const SEED_OPINIONS = [
+    {
+      id: 'op-1',
+      title: 'Solar Lighting and Dedicated Pedestrian Walkways along Ganga Path Promenade',
+      description: 'The newly developed Ganga Path in Patna is becoming a primary attraction for families and morning walkers. However, there are stretches without solar streetlights and segregated walking tracks, leading to conflicts between fast two-wheelers and pedestrians. Installing smart solar lights with motion dimming will make it safer, cleaner, and eco-friendly.',
+      category: 'Parks & Environment',
+      location: 'Patna, Bihar',
+      author: 'Vikramaditya Sharma',
+      authorAvatar: '',
+      createdAt: Date.now() - 3600000 * 8, // 8h ago
+      tags: ['SolarLighting', 'PedestrianSafety', 'GreenParks', 'PatnaRiverfront'],
+      image: 'assets/images/landscape.jpg',
+      supports: 64,
+      comments: [
+        {
+          id: 'c-1',
+          author: 'Priya N.',
+          createdAt: Date.now() - 3600000 * 6,
+          text: 'Totally agree! Especially near the Digha entry ramp, evenings get very crowded and lighting is critical for women and seniors.',
+          replies: [
+            {
+              id: 'r-1',
+              author: 'Vikramaditya Sharma',
+              createdAt: Date.now() - 3600000 * 5,
+              text: 'Thanks Priya! We should also propose speed-calming rumble strips near the crossings.'
+            }
+          ]
+        },
+        {
+          id: 'c-2',
+          author: 'Anand Kumar',
+          createdAt: Date.now() - 3600000 * 4,
+          text: 'Solar lighting would also cut down municipal electricity costs by a huge margin.',
+          replies: []
+        }
+      ]
+    },
+    {
+      id: 'op-2',
+      title: 'Automated Water Quality Monitoring Sensors in Ward Municipal Supply Lines',
+      description: 'During monsoon seasons, pipeline leakages often lead to mixing of drainage water with drinking water lines before complaints are noticed. Installing IoT-based turbidity and chlorine sensors at overhead distribution reservoirs can alert ward engineers instantly before contaminated water reaches household taps.',
+      category: 'Water & Drainage',
+      location: 'Patna, Bihar',
+      author: 'Dr. Sunita Sen',
+      authorAvatar: '',
+      createdAt: Date.now() - 3600000 * 12, // 12h ago
+      tags: ['CleanWater', 'PublicHealth', 'WaterSensors', 'SmartCity'],
+      image: '',
+      supports: 52,
+      comments: [
+        {
+          id: 'c-3',
+          author: 'Ravi Prakash',
+          createdAt: Date.now() - 3600000 * 8,
+          text: 'This is an urgent need. Prevention is 100 times better than dealing with water-borne epidemics.',
+          replies: []
+        }
+      ]
+    },
+    {
+      id: 'op-3',
+      title: 'Segregated Bicycle Corridors on Bailey Road and Boring Canal Road',
+      description: 'With heavy traffic congestion in central commercial areas, students and young professionals want to cycle to colleges and offices, but face severe collision risks. A dedicated 2-meter green-painted cycle track with plastic bollards can reduce vehicular emissions and encourage non-motorized transport.',
+      category: 'Roads & Transport',
+      location: 'Patna, Bihar',
+      author: 'Sameer Verma',
+      authorAvatar: '',
+      createdAt: Date.now() - 3600000 * 22,
+      tags: ['PedestrianSafety', 'CleanAir', 'CyclingTrack', 'EcoTransport'],
+      image: '',
+      supports: 41,
+      comments: [
+        {
+          id: 'c-4',
+          author: 'Neha Jha',
+          createdAt: Date.now() - 3600000 * 12,
+          text: 'Boring Canal Road already has space on the canal flank that can be repurposed nicely for cycles and joggers.',
+          replies: []
+        }
+      ]
+    },
+    {
+      id: 'op-4',
+      title: 'Night-Time Organic Waste Pickup for Wholesale Vegetable & Fruit Mandis',
+      description: 'Market yards generate immense organic waste that sits in open heat throughout the daytime, causing foul odor and clogging surface drains. Shifting wet-waste pickup to 10:00 PM – 4:00 AM with direct transport to bio-methanation and composting plants will keep city centers clean during shopping hours.',
+      category: 'Cleanliness & Waste',
+      location: 'Patna, Bihar',
+      author: 'Rajesh Agrawal',
+      authorAvatar: '',
+      createdAt: Date.now() - 3600000 * 30,
+      tags: ['ZeroWaste', 'NightCleaning', 'Composting', 'MarketSanitation'],
+      image: '',
+      supports: 35,
+      comments: []
+    },
+    {
+      id: 'op-5',
+      title: 'Free Preventive Health Screening and Cleanliness Camps in Slum Clusters',
+      description: 'Organizing bi-weekly mobile medical vans offering basic diagnostic screenings (blood pressure, diabetes, respiratory checks) alongside vector-borne disease spraying will uplift public health resilience in high-density urban settlements.',
+      category: 'Healthcare',
+      location: 'Patna, Bihar',
+      author: 'Kavita Roy',
+      authorAvatar: '',
+      createdAt: Date.now() - 3600000 * 48,
+      tags: ['PublicHealth', 'HealthcareAccess', 'VectorControl'],
+      image: '',
+      supports: 29,
+      comments: []
+    }
+  ];
+
   function getUserCommunityCity() {
     const user = getCurrentUser();
     if (user && user.city && user.city.trim()) {
@@ -44,13 +155,15 @@
     initData() {
       try {
         const storedOpinions = localStorage.getItem(STORAGE_KEYS.OPINIONS);
-        if (storedOpinions) {
+        if (!storedOpinions) {
+          localStorage.setItem(STORAGE_KEYS.OPINIONS, JSON.stringify(SEED_OPINIONS));
+        } else {
           const list = JSON.parse(storedOpinions);
-          if (Array.isArray(list)) {
-            const cleaned = list.filter(op => op && !/^op-[1-5]$/.test(op.id));
-            if (cleaned.length !== list.length) {
-              localStorage.setItem(STORAGE_KEYS.OPINIONS, JSON.stringify(cleaned));
-            }
+          if (!Array.isArray(list) || list.length === 0) {
+            localStorage.setItem(STORAGE_KEYS.OPINIONS, JSON.stringify(SEED_OPINIONS));
+          } else if (!list.some(op => op.id === 'op-1')) {
+            // Prepend seed opinions so reference cards appear reliably
+            localStorage.setItem(STORAGE_KEYS.OPINIONS, JSON.stringify([...SEED_OPINIONS, ...list]));
           }
         }
       } catch {}
@@ -82,9 +195,16 @@
 
     getOpinions() {
       try {
-        return (JSON.parse(localStorage.getItem(STORAGE_KEYS.OPINIONS)) || []).filter(op => !/^op-[1-5]$/.test(op.id));
+        const stored = localStorage.getItem(STORAGE_KEYS.OPINIONS);
+        if (stored) {
+          const list = JSON.parse(stored);
+          if (Array.isArray(list) && list.length > 0) {
+            return list;
+          }
+        }
+        return SEED_OPINIONS.slice();
       } catch {
-        return [];
+        return SEED_OPINIONS.slice();
       }
     }
 

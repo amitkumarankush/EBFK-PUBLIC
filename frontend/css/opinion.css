@@ -192,7 +192,7 @@
 .opinion-feed-list.single-column-stream {
   display: flex;
   flex-direction: column;
-  gap: 1.15rem;
+  gap: 1.5rem;
   width: 100%;
 }
 
@@ -681,19 +681,17 @@
   flex-direction: column;
   height: 100%;
   min-width: 0;
-  border: 1px solid #285436;
-  border-left: 3px solid #78d519;
-  border-radius: 1.1rem;
-  background: radial-gradient(ellipse at top left, #0d2d1d, #061e13 65%, #04170e);
-  box-shadow: 0 4px 18px #000c0680, inset 0 0 .8rem #56d6280d;
+  border: 1px solid #163622;
+  border-radius: 1.25rem;
+  background: #06150b;
+  box-shadow: 0 4px 20px #000c0670;
   transition: border-color .2s, box-shadow .2s;
   overflow: hidden;
 }
 
 .opinion-card:hover {
-  border-color: #428253;
-  border-left-color: #aef653;
-  box-shadow: 0 6px 22px #000c06aa, inset 0 0 1rem #56d62815;
+  border-color: #245836;
+  box-shadow: 0 6px 24px #000c0699;
 }
 
 .opinion-card-header {
@@ -701,8 +699,8 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: .55rem;
-  padding: .85rem 1.25rem .35rem;
+  gap: .75rem;
+  padding: 1.25rem 1.5rem .5rem 1.5rem;
 }
 
 .opinion-author-meta {
@@ -717,11 +715,11 @@
   width: 38px;
   height: 38px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #174826, #092315);
+  background: #0d2f19;
   color: #aef653;
-  border: 1px solid #366d42;
+  border: 1px solid #1c522e;
   font-weight: 800;
-  font-size: .95rem;
+  font-size: .9rem;
   flex: none;
   overflow: hidden;
 }
@@ -735,37 +733,41 @@
 .author-info {
   display: flex;
   flex-direction: column;
+  gap: .15rem;
 }
 
 .author-name-row {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: .45rem;
 }
 
 .author-name {
   font-size: .95rem;
-  font-weight: 800;
+  font-weight: 750;
   color: #f1ffe9;
 }
 
 .post-time {
   font-size: .8rem;
-  color: #8fa896;
+  color: #7b9983;
+  font-weight: 400;
+  margin-left: .35rem;
 }
 
 .author-location {
   display: inline-flex;
   align-items: center;
   gap: .25rem;
-  font-size: .8rem;
-  color: #bed2c0;
+  font-size: .78rem;
+  color: #8da995;
+  margin-top: .1rem;
 }
 
 .author-location i {
-  color: #c6ff71;
-  width: 1em;
-  height: 1em;
+  color: #8da995;
+  width: .95em;
+  height: .95em;
 }
 
 .opinion-card-header-actions {
@@ -777,7 +779,7 @@
 .opinion-card-badges {
   display: flex;
   align-items: center;
-  gap: .4rem;
+  gap: .45rem;
 }
 
 /* Card Top-Right Three-Dots Menu */
@@ -792,9 +794,9 @@
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  border: 1px solid #285436;
-  background: #092518;
-  color: #bed2c0;
+  border: 1px solid #1a4228;
+  background: #082113;
+  color: #8fa896;
   cursor: pointer;
   transition: all .2s;
   padding: 0;
@@ -888,38 +890,38 @@
 .category-chip {
   display: inline-flex;
   align-items: center;
-  gap: .3rem;
-  padding: .22rem .65rem;
-  border-radius: 100px;
-  background: #113824;
-  color: #c6ff71;
-  border: 1px solid #2d6b43;
-  font-size: .82rem;
-  font-weight: 750;
+  gap: .35rem;
+  padding: .22rem .75rem;
+  border-radius: 9999px;
+  background: #092816;
+  color: #7ee843;
+  border: 1px solid #1a542e;
+  font-size: .78rem;
+  font-weight: 700;
   white-space: nowrap;
 }
 
 .category-chip i {
-  width: 1.1em;
-  height: 1.1em;
+  width: 1em;
+  height: 1em;
 }
 
 .trending-chip {
   display: inline-flex;
   align-items: center;
-  gap: .25rem;
-  padding: .22rem .55rem;
-  border-radius: 100px;
-  background: #4a2d04;
-  color: #ffca58;
-  border: 1px solid #8f5c0c;
-  font-size: .8rem;
-  font-weight: 800;
-  box-shadow: 0 0 .5rem #ffca5835;
+  gap: .3rem;
+  padding: .22rem .65rem;
+  border-radius: 9999px;
+  background: #2b1b04;
+  color: #f59e22;
+  border: 1px solid #784707;
+  font-size: .78rem;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .trending-chip i {
-  color: #ffca58;
+  color: #f59e22;
   width: 1em;
   height: 1em;
 }
@@ -929,13 +931,13 @@
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
-  padding: .65rem 1.25rem .75rem;
+  padding: .5rem 1.5rem .75rem 1.5rem;
 }
 
 .opinion-card-body.has-media {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(220px, 28%, 320px);
-  gap: 1.35rem;
+  grid-template-columns: minmax(0, 1fr) clamp(260px, 32%, 340px);
+  gap: 1.5rem;
   align-items: start;
 }
 
@@ -953,10 +955,11 @@
 
 .opinion-card-body h3,
 .opinion-title {
-  margin: 0 0 .4rem;
+  margin: 0 0 .45rem;
   font-size: 1.15rem;
+  font-weight: 700;
   line-height: 1.35;
-  color: #f1ffe9;
+  color: #f4fbf4;
   word-break: break-word;
   overflow-wrap: anywhere;
 }
@@ -969,9 +972,9 @@
 
 .opinion-desc-text {
   margin: 0;
-  color: #bed2c0;
-  line-height: 1.5;
-  font-size: .93rem;
+  color: #9cb3a2;
+  line-height: 1.55;
+  font-size: .92rem;
   white-space: pre-line;
   word-break: break-word;
   overflow-wrap: anywhere;
@@ -980,7 +983,7 @@
 .opinion-desc-wrapper:not(.is-expanded) .opinion-desc-text.clampable {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 3;
   overflow: hidden;
 }
 
@@ -997,7 +1000,7 @@
   border: none;
   padding: .25rem 0 0;
   color: #aef653;
-  font-size: .86rem;
+  font-size: .88rem;
   font-weight: 750;
   cursor: pointer;
   outline: none;
@@ -1007,7 +1010,6 @@
 .desc-toggle-btn:hover {
   color: #d6ff88;
   text-decoration: underline;
-  text-shadow: 0 0 6px #aef65350;
 }
 
 .desc-toggle-btn:focus-visible {
@@ -1019,31 +1021,33 @@
 .opinion-tags-list {
   display: flex;
   flex-wrap: wrap;
-  gap: .35rem;
-  margin-bottom: .65rem;
+  gap: .45rem;
+  margin-top: .75rem;
+  margin-bottom: 0;
 }
 
 .opinion-tag-pill {
-  padding: .15rem .55rem;
-  border-radius: 100px;
-  background: #082416;
-  border: 1px solid #234832;
-  color: #aef653;
-  font-size: .78rem;
+  padding: .2rem .65rem;
+  border-radius: 9999px;
+  background: #082214;
+  border: 1px solid #174226;
+  color: #6ee738;
+  font-size: .76rem;
   font-weight: 700;
+  letter-spacing: .01em;
 }
 
 .opinion-image-preview {
   margin: 0;
-  border-radius: .75rem;
+  border-radius: 14px;
   overflow: hidden;
-  border: 1px solid #366d42;
-  box-shadow: 0 4px 16px #000c0690;
+  border: 1px solid #194427;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
   width: 100%;
-  aspect-ratio: 16 / 10;
-  max-height: 200px;
+  aspect-ratio: 16 / 9;
+  max-height: 185px;
   cursor: zoom-in;
-  background: #051b10;
+  background: #05190e;
 }
 
 .opinion-image-preview img {
@@ -1055,7 +1059,7 @@
 }
 
 .opinion-image-preview:hover img {
-  transform: scale(1.04);
+  transform: scale(1.03);
 }
 
 @media (max-width: 720px) {
@@ -1075,64 +1079,72 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: .45rem;
-  padding: .55rem 1.25rem;
-  border-top: 1px solid #1a422a;
-  background: #06191060;
+  gap: .5rem;
+  padding: .75rem 1.5rem 1.25rem 1.5rem;
+  border-top: none;
+  background: transparent;
   margin-top: auto;
 }
 
 .engagement-actions {
   display: flex;
   align-items: center;
-  gap: .45rem;
+  gap: .5rem;
   flex-wrap: wrap;
 }
 
 .engage-btn {
   display: inline-flex;
   align-items: center;
-  gap: .4rem;
+  gap: .45rem;
   min-height: 34px;
-  padding: .3rem .75rem;
-  border: 1px solid #285436;
-  border-radius: .55rem;
-  background: #092315;
+  padding: .35rem .85rem;
+  border: 1px solid #194227;
+  border-radius: 8px;
+  background: #071c10;
   color: #bed2c0;
-  font-size: .85rem;
-  font-weight: 700;
+  font-size: .82rem;
+  font-weight: 650;
   cursor: pointer;
   transition: all .2s;
 }
 
 .engage-btn:hover {
-  border-color: #6eab71;
-  background: #123820;
+  border-color: #357248;
+  background: #0e2a1b;
   color: #f1ffe9;
 }
 
 .engage-btn[aria-pressed="true"] {
-  border-color: #aef653;
-  background: #174826;
+  border-color: #7ee843;
+  background: #11361e;
   color: #aef653;
-  box-shadow: 0 0 .75rem #aef65330;
+  box-shadow: 0 0 .65rem #aef65325;
 }
 
 .engage-btn i {
-  width: 1.15em;
-  height: 1.15em;
+  width: 1.1em;
+  height: 1.1em;
 }
 
 .engage-count {
   font-variant-numeric: tabular-nums;
   font-weight: 800;
+  margin-left: .15rem;
 }
 
 .report-btn {
   margin-inline-start: auto;
-  color: #8fa896;
-  border-color: transparent;
+  color: #7b9983;
+  border: none;
   background: transparent;
+  padding: .35rem .5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  font-size: .82rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 .report-btn:hover {
   color: #ff9d99;
