@@ -187,9 +187,28 @@ export async function handleCommunity(req,res,url,json,notify,reportExists,confi
     if (resource==='opinions' && method==='GET' && !id) {
       const city=text(url.searchParams.get('city'),100).toLowerCase();
       const before=url.searchParams.get('before');
-      const query={deleted:{$ne:true},...city && {cityKey:city},...before && {_id:{$lt:objectId(before)}}};
-      const rows=await collection('opinions').find(query,{projection:{accountId:0,cityKey:0}}).sort({_id:-1}).limit(11).toArray();
-      return send(200,{items:rows.slice(0,10),next:rows.length>10 ? rows[9]._id : null});
+      const requested=url.searchParams.get('opinion');
+      const query={deleted:{$ne:true},...city && {cityKey:city},
+        ...(requested ? {_id:objectId(requested)} : before ? {_id:{$lt:objectId(before)}} : {})};
+      const rows=await collection('opinions').find(query,{projection:{cityKey:0}}).sort({_id:-1}).limit(11).toArray();
+      const page=rows.slice(0,10);
+      const accountIds=page.map(row=>row.accountId).filter(Boolean);
+      const [profiles,viewer,commentCounts]=await Promise.all([
+        accountIds.length ? collection('accounts').find({_id:{$in:accountIds}},{projection:{photo:1}}).toArray() : [],
+        account(),
+        page.length ? collection('comments').aggregate([
+          {$match:{opinionId:{$in:page.map(row=>row._id)}}},
+          {$group:{_id:'$opinionId',count:{$sum:1}}}
+        ]).toArray() : []
+      ]);
+      const photos=new Map(profiles.map(profile=>[String(profile._id),profile.photo]));
+      const discussions=new Map(commentCounts.map(row=>[String(row._id),row.count]));
+      const items=page.map(({accountId,...opinion})=>{
+        const photo=photos.get(String(accountId));
+        return {...opinion,canManage:Boolean(viewer && accountId?.equals(viewer._id)),commentCount:discussions.get(String(opinion._id)) ?? 0,
+          authorAvatar:typeof photo==='string' && photo.startsWith('https://') ? photo : ''};
+      });
+      return send(200,{items,next:rows.length>10 ? page.at(-1)._id : null});
     }
     if (resource==='opinions' && method==='POST' && !id) {
       const user=await requireAccount(),body=await readBody(req);
@@ -197,6 +216,11 @@ export async function handleCommunity(req,res,url,json,notify,reportExists,confi
       const title=text(body.title,100),description=text(body.description,600);
       if (!title || !description) throw failure(400,'Title and description required.');
       const record={title,description,author:user.name,city:user.city.trim(),cityKey:user.city.trim().toLowerCase(),state:user.state.trim(),accountId:user._id,createdAt:Date.now()};
+      const category=text(body.category,80);
+      if (category) record.category=category;
+      if (Array.isArray(body.tags)) {
+        record.tags=[...new Set(body.tags.map(tag=>text(tag,35)).filter(Boolean))].slice(0,8);
+      }
       if (Number.isSafeInteger(body.reportId) && body.reportId>0) {
         if (!await reportExists(body.reportId)) throw failure(404,'Linked report unavailable.');
         record.reportId=body.reportId;

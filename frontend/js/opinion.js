@@ -805,7 +805,8 @@
           submit.disabled = true;
           try {
             await requestCommunity('opinions', {
-              title: opinion.title, description: opinion.description, reportId: opinion.linkedReportId
+              title: opinion.title, description: opinion.description, reportId: opinion.linkedReportId,
+              category: opinion.category, tags: opinion.tags
             });
             if (typeof refreshSharedOpinions === 'function') {
               await refreshSharedOpinions();
@@ -1678,19 +1679,104 @@ let sharedOpinionHasOlderPage = false;
 let sharedLoading = false;
 let sharedSse;
 
-function makeSharedOpinion({ _id, title, description, author, city, state, reportId }) {
+function makeSharedOpinion({ _id, title, description, author, authorAvatar, city, state, reportId, category, tags, createdAt, canManage, commentCount }) {
   const article = document.createElement('article');
   article.className = 'opinion-card shared-opinion-card';
-  const content = document.createElement('div');
-  content.className = 'shared-opinion-content';
-  article.append(content);
-  const heading = document.createElement('h3');
+  article.id = 'opinion-' + _id;
+  article.innerHTML = `
+    <header class="opinion-card-header">
+      <div class="opinion-author-meta"></div>
+      <div class="opinion-card-header-actions">
+        <span class="category-chip" hidden></span>
+        <div class="opinion-menu-container">
+          <button type="button" class="opinion-more-btn" aria-label="More options" aria-expanded="false"><i data-icon="dots"></i></button>
+          <div class="opinion-dropdown-menu" hidden>
+            <button type="button" class="dropdown-item" data-shared-action="share">Share link</button>
+            <button type="button" class="dropdown-item" data-shared-action="copy">Copy text</button>
+            <button type="button" class="dropdown-item" data-shared-action="bookmark">Save opinion</button>
+            <button type="button" class="dropdown-item danger" data-shared-action="flag">Report opinion</button>
+          </div>
+        </div>
+      </div>
+    </header>
+    <div class="opinion-card-body"><div class="opinion-card-text"><h3 class="opinion-title"></h3></div></div>
+    <footer class="opinion-engagement-bar">
+      <div class="engagement-actions">
+        <button type="button" class="engage-btn" data-shared-action="support" aria-label="Support"><i data-icon="heart"></i><span>Support</span><span class="engage-count"></span></button>
+        <button type="button" class="engage-btn" data-shared-action="discussion" aria-label="Discussion" aria-expanded="false"><i data-icon="comment"></i><span>Discussion</span><span class="engage-count"></span></button>
+        <button type="button" class="engage-btn" data-shared-action="bookmark" aria-label="Save opinion"><i data-icon="bookmark"></i><span>Save</span></button>
+        <button type="button" class="engage-btn" data-shared-action="share" aria-label="Share"><i data-icon="share"></i><span>Share</span></button>
+      </div>
+      <button type="button" class="engage-btn report-btn" data-shared-action="flag" aria-label="Report"><i data-icon="flag"></i><span>Report</span></button>
+    </footer>
+    <p class="shared-opinion-status" role="status" hidden></p>
+  `;
+  const content = article.querySelector('.opinion-card-text');
+  const heading = content.querySelector('h3');
   heading.textContent = title;
-  const byline = document.createElement('p');
-  byline.textContent = [author,city,state].filter(Boolean).join(' · ');
+  const byline = article.querySelector('.opinion-author-meta');
+  const avatar = document.createElement('span');
+  avatar.className = 'opinion-avatar';
+  avatar.setAttribute('aria-hidden', 'true');
+  const initials = (author || '').trim().split(/\s+/).filter(Boolean).slice(0, 2)
+    .map(word => Array.from(word)[0]).join('').toUpperCase();
+  const fallback = document.createElement('span');
+  fallback.textContent = initials || 'CV';
+  avatar.append(fallback);
+  if (typeof authorAvatar === 'string' && authorAvatar.startsWith('https://')) {
+    const image = document.createElement('img');
+    image.alt = '';
+    image.loading = 'lazy';
+    image.referrerPolicy = 'no-referrer';
+    image.addEventListener('error', () => image.remove(), {once:true});
+    image.src = authorAvatar;
+    avatar.append(image);
+  }
+  const authorDetails = document.createElement('div');
+  authorDetails.className = 'author-info';
+  authorDetails.innerHTML = '<div class="author-name-row"><span class="author-name"></span><time class="post-time"></time></div><span class="author-location"></span>';
+  authorDetails.querySelector('.author-name').textContent = author || 'Community member';
+  authorDetails.querySelector('.author-location').textContent = [city,state].filter(Boolean).join(', ');
+  if (Number.isFinite(createdAt)) {
+    const time = authorDetails.querySelector('time');
+    time.dateTime = new Date(createdAt).toISOString();
+    const hours = Math.max(0, Math.floor((Date.now() - createdAt) / 3600000));
+    time.textContent = hours < 1 ? 'Recently' : hours < 24 ? hours + 'h ago' : Math.floor(hours / 24) + 'd ago';
+  }
+  byline.append(avatar,authorDetails);
+  const categoryChip = article.querySelector('.category-chip');
+  categoryChip.hidden = !category;
+  categoryChip.textContent = category || '';
   const copy = document.createElement('p');
+  copy.className = 'opinion-desc-text';
   copy.textContent = description;
-  content.append(heading,byline,copy);
+  content.append(copy);
+  if (description.length > 240) {
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'shared-opinion-more-text';
+    more.setAttribute('aria-expanded', 'false');
+    more.textContent = '… More';
+    copy.textContent = description.slice(0, 240).trimEnd() + '…';
+    more.addEventListener('click', () => {
+      const expanded = more.getAttribute('aria-expanded') === 'true';
+      more.setAttribute('aria-expanded', String(!expanded));
+      more.textContent = expanded ? '… More' : 'Show less';
+      copy.textContent = expanded ? description.slice(0, 240).trimEnd() + '…' : description;
+    });
+    content.append(more);
+  }
+  if (Array.isArray(tags) && tags.length) {
+    const tagList = document.createElement('div');
+    tagList.className = 'opinion-tags-list';
+    for (const tag of tags) {
+      const chip = document.createElement('span');
+      chip.className = 'opinion-tag-pill';
+      chip.textContent = '#' + tag;
+      tagList.append(chip);
+    }
+    content.append(tagList);
+  }
   if (Number.isSafeInteger(reportId)) {
     const link = document.createElement('a');
     link.href = 'explore.html#report-' + reportId;
@@ -1699,7 +1785,7 @@ function makeSharedOpinion({ _id, title, description, author, city, state, repor
     fetch('/api/reports/' + reportId).then(response => response.ok ? response.json() : null).then(report => {
       if (!report) return;
       const gallery = document.createElement('div');
-      gallery.className = 'shared-opinion-gallery';
+      gallery.className = 'opinion-card-media shared-opinion-gallery';
       for (const media of report.evidence || []) {
         if (!media.type.startsWith('image/') || !/^\/api\/media\/\d+$/.test(media.url)) continue;
         const photo = document.createElement('img');
@@ -1710,12 +1796,17 @@ function makeSharedOpinion({ _id, title, description, author, city, state, repor
         photo.decoding = 'async';
         gallery.append(photo);
       }
-      if (gallery.childElementCount) article.append(gallery);
+      if (gallery.childElementCount) {
+        const body = content.parentElement;
+        body.classList.add('has-media');
+        body.append(gallery);
+      }
     }).catch(() => {});
   }
-  const details = document.createElement('details');
-  const summary = document.createElement('summary');
-  summary.textContent = 'Comments';
+  const details = document.createElement('section');
+  details.className = 'shared-opinion-discussion opinion-comments-drawer';
+  details.id = article.id + '-discussion';
+  details.hidden = true;
   const comments = document.createElement('ul');
   const moreComments = document.createElement('button');
   moreComments.type = 'button';
@@ -1726,7 +1817,8 @@ function makeSharedOpinion({ _id, title, description, author, city, state, repor
   const commentStatus = form.querySelector('p');
   let next;
   let loading = false;
-  const endpoint = 'opinions/' + encodeURIComponent(_id) + '/comments';
+  const opinionEndpoint = 'opinions/' + encodeURIComponent(_id);
+  const endpoint = opinionEndpoint + '/comments';
   async function loadComments(append = false) {
     if (loading) return;
     loading = true;
@@ -1745,10 +1837,17 @@ function makeSharedOpinion({ _id, title, description, author, city, state, repor
     finally { loading = false; }
   }
   const refreshComments = () => {
-    if (details.open && moreComments.hidden) loadComments();
+    if (!details.hidden && moreComments.hidden) loadComments();
   };
-  details.addEventListener('toggle', () => {
-    if (details.open) {
+  const discussion = article.querySelector('[data-shared-action="discussion"]');
+  const discussionCount = discussion.querySelector('.engage-count');
+  let totalComments = Number.isSafeInteger(commentCount) ? commentCount : 0;
+  discussionCount.textContent = totalComments;
+  discussion.setAttribute('aria-controls', details.id);
+  discussion.addEventListener('click', () => {
+    details.hidden = !details.hidden;
+    discussion.setAttribute('aria-expanded', String(!details.hidden));
+    if (!details.hidden) {
       sharedCommentRefreshers.add(refreshComments);
       loadComments();
     } else {
@@ -1768,13 +1867,132 @@ function makeSharedOpinion({ _id, title, description, author, city, state, repor
     button.disabled = true;
     try {
       await requestCommunity(endpoint, {message:form.elements.message.value});
+      discussionCount.textContent = ++totalComments;
       form.reset();
       await loadComments();
     } catch (error) { commentStatus.textContent = error.message; }
     finally { button.disabled = false; }
   });
-  details.append(summary,comments,moreComments,form);
-  content.append(details);
+  details.append(comments,moreComments,form);
+  article.append(details);
+  const menuToggle = article.querySelector('.opinion-more-btn');
+  const menu = article.querySelector('.opinion-dropdown-menu');
+  const status = article.querySelector('.shared-opinion-status');
+  const showStatus = message => {
+    status.hidden = false;
+    status.textContent = message;
+  };
+  function closeMenu() {
+    menu.hidden = true;
+    menuToggle.setAttribute('aria-expanded', 'false');
+  }
+  menuToggle.addEventListener('click', () => {
+    menu.hidden = !menu.hidden;
+    menuToggle.setAttribute('aria-expanded', String(!menu.hidden));
+  });
+  article.addEventListener('focusout', event => {
+    if (!event.relatedTarget || !menuToggle.parentElement.contains(event.relatedTarget)) closeMenu();
+  });
+  article.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !menu.hidden) {
+      closeMenu();
+      menuToggle.focus();
+    }
+  });
+  if (canManage) {
+    article.querySelectorAll('[data-shared-action="flag"]').forEach(button => { button.hidden = true; });
+    const editor = document.createElement('dialog');
+    editor.className = 'shared-opinion-editor';
+    editor.innerHTML = '<form><h3>Edit opinion</h3><label>Title<input name="title" maxlength="100" required></label><label>Description<textarea name="description" maxlength="600" required></textarea></label><button type="submit" class="pill bright">Save changes</button><button type="button" class="pill outline">Cancel</button><p role="status"></p></form>';
+    const editForm = editor.querySelector('form');
+    editor.querySelector('[type="button"]').addEventListener('click', () => editor.close());
+    article.append(editor);
+
+    async function changeOpinion(method, changes) {
+      const response = await fetch('/api/community/' + opinionEndpoint, {
+        method, ...(changes && {headers:{'Content-Type':'application/json'}, body:JSON.stringify(changes)})
+      });
+      if (!response.ok) throw new Error((await response.json()).error || 'Could not update the opinion.');
+    }
+
+    function editMenuItem(label, handler, danger = false) {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = danger ? 'dropdown-item danger' : 'dropdown-item';
+      item.textContent = label;
+      item.addEventListener('click', () => { closeMenu(); handler(); });
+      return item;
+    }
+    menu.prepend(
+      editMenuItem('Edit Opinion', () => {
+        editForm.elements.title.value = title;
+        editForm.elements.description.value = description;
+        editor.showModal();
+      }),
+      editMenuItem('Delete Opinion', async () => {
+        if (!window.confirm('Delete this opinion?')) return;
+        try {
+          await changeOpinion('DELETE');
+          sharedCommentRefreshers.delete(refreshComments);
+          knownSharedOpinions.delete(_id);
+          article.remove();
+        } catch (error) { showStatus(error.message); }
+      }, true)
+    );
+    editForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const submit = editForm.querySelector('[type="submit"]');
+      submit.disabled = true;
+      try {
+        const changes = {title:editForm.elements.title.value.trim(), description:editForm.elements.description.value.trim()};
+        await changeOpinion('PATCH', changes);
+        sharedCommentRefreshers.delete(refreshComments);
+        editor.close();
+        article.replaceWith(makeSharedOpinion({_id, ...changes, author, authorAvatar, city, state, reportId, category, tags, createdAt, canManage, commentCount:totalComments}));
+      } catch (error) { editForm.querySelector('[role="status"]').textContent = error.message; }
+      finally { submit.disabled = false; }
+    });
+  }
+
+  function showAction(kind, data) {
+    for (const button of article.querySelectorAll('[data-shared-action="' + kind + '"]')) {
+      button.setAttribute('aria-pressed', String(data.active));
+      if (kind === 'support') button.querySelector('.engage-count').textContent = data.count;
+      if (kind === 'bookmark') {
+        const label = button.querySelector('span') || button;
+        label.textContent = data.active ? 'Saved' : 'Save';
+      }
+    }
+  }
+  for (const kind of ['support', 'bookmark']) {
+    const controls = article.querySelectorAll('[data-shared-action="' + kind + '"]');
+    controls.forEach(control => { control.disabled = true; });
+    requestCommunity(opinionEndpoint + '/' + kind).then(data => showAction(kind,data)).catch(() => {})
+      .finally(() => controls.forEach(control => { control.disabled = false; }));
+  }
+
+  article.addEventListener('click', async event => {
+    const button = event.target.closest('[data-shared-action]');
+    if (!button || button === discussion) return;
+    const kind = button.dataset.sharedAction;
+    const buttons = article.querySelectorAll('[data-shared-action="' + kind + '"]');
+    buttons.forEach(control => { control.disabled = true; });
+    closeMenu();
+    try {
+      if (kind === 'share' || kind === 'copy') {
+        const url = new URL(location.href);
+        url.hash = article.id;
+        await navigator.clipboard.writeText(kind === 'share' ? url.href : title + '\n' + description);
+        showStatus(kind === 'share' ? 'Opinion link copied.' : 'Opinion text copied.');
+      } else {
+        const result = await requestCommunity(opinionEndpoint + '/' + kind, {active:button.getAttribute('aria-pressed') !== 'true'});
+        showAction(kind,result);
+        if (kind === 'flag') showStatus('Opinion reported.');
+      }
+    } catch (error) { showStatus(error.message); }
+    finally { buttons.forEach(control => { control.disabled = false; }); }
+  });
+  window.renderIcons?.(article);
   return article;
 }
 
@@ -1810,7 +2028,25 @@ async function refreshSharedOpinions(append = false) {
   } finally { sharedLoading = false; }
 }
 
+async function openLinkedSharedOpinion() {
+  const id = location.hash.match(/^#opinion-([a-f\d]{24})$/i)?.[1];
+  if (!id) return;
+  const cardId = 'opinion-' + id;
+  if (!knownSharedOpinions.has(id)) {
+    const {items} = await requestCommunity('opinions?opinion=' + encodeURIComponent(id));
+    if (items.length && !knownSharedOpinions.has(id)) {
+      knownSharedOpinions.add(id);
+      sharedOpinionList.prepend(makeSharedOpinion(items[0]));
+    }
+  }
+  if (knownSharedOpinions.has(id)) {
+    sharedOpinionPanel.hidden = false;
+    document.getElementById(cardId)?.scrollIntoView();
+  }
+}
+
 if (sharedOpinionPanel && /^https?:$/.test(location.protocol)) {
+  window.addEventListener('hashchange', () => openLinkedSharedOpinion().catch(() => {}));
   sharedOpinionMore.addEventListener('click', () => refreshSharedOpinions(true));
   const suggestions = document.querySelector('#shared-suggestion-form');
   suggestions.addEventListener('submit', async event => {
@@ -1824,5 +2060,5 @@ if (sharedOpinionPanel && /^https?:$/.test(location.protocol)) {
     } catch (error) { sharedOpinionStatus.textContent = error.message; }
     finally { button.disabled = false; }
   });
-  refreshSharedOpinions();
+  refreshSharedOpinions().then(openLinkedSharedOpinion).catch(() => {});
 }

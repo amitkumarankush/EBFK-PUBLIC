@@ -1707,23 +1707,16 @@
 }
 #shared-opinions-panel[hidden] { display: none; }
 #shared-opinions-panel { margin-bottom: 1rem; }
-#shared-opinions-panel .opinion-card { padding: .9rem; overflow-wrap: anywhere; }
 #shared-opinions-panel form { max-width: 32rem; }
-.shared-opinion-photo { display: block; width: 100%; max-height: 180px; object-fit: contain; border-radius: .55rem; background: #071a11; }
-.shared-opinion-card {
-  display: grid;
-  gap: 1rem;
-  align-items: start;
-}
-
-.shared-opinion-content { display: grid; align-content: start; gap: .4rem; min-width: 0; overflow-wrap: anywhere; }
-.shared-opinion-content h3, .shared-opinion-content p { margin: 0; }
-.shared-opinion-content > details { margin-top: .35rem; border-top: 1px solid #285436; padding-top: .6rem; }
-.shared-opinion-content > details > summary { width: fit-content; cursor: pointer; color: #c6ff71; }
+.shared-opinion-card { overflow-wrap: anywhere; }
+.shared-opinion-card [hidden] { display: none; }
+.shared-opinion-card .opinion-avatar { position: relative; }
+.shared-opinion-card .opinion-avatar img { position: absolute; inset: 0; }
+.shared-opinion-card .opinion-card-text > a { width: fit-content; margin-top: .55rem; color: #c6ff71; }
+.shared-opinion-more-text { align-self: start; padding: .25rem 0; border: 0; background: none; color: #b9ff32; font-weight: 700; }
+.shared-opinion-status { margin: 0 1.5rem .75rem; color: #c6ff71; }
+.shared-opinion-editor { width: min(92vw, 30rem); padding: 1rem; color: #f1ffe9; background: #0d2d1d; border: 1px solid #428253; border-radius: .85rem; }
+.shared-opinion-editor::backdrop { background: #0009; }
+.shared-opinion-editor form, .shared-opinion-editor label { display: grid; gap: .55rem; }
 .shared-opinion-gallery { display: grid; gap: .5rem; min-width: 0; }
-
-@media (min-width: 760px) {
-  .shared-opinion-card:has(.shared-opinion-gallery) {
-    grid-template-columns: minmax(0,1fr) clamp(220px,29%,340px);
-  }
-}
+.shared-opinion-photo { display: block; width: 100%; max-height: 16rem; object-fit: contain; border-radius: .75rem; background: #071a11; }
