@@ -411,6 +411,12 @@ select.ebfk-native-hidden {
   background: #0c3321;
 }
 
+.ebfk-select-prefix {
+  flex: 0 0 auto;
+  font-weight: 700;
+  color: inherit;
+}
+
 .ebfk-select-label {
   flex: 1 1 auto;
   overflow: hidden;
@@ -539,6 +545,32 @@ select.ebfk-native-hidden {
 /* Explore page (City Problems) location filters */
 .explore-location-filters .ebfk-custom-select {
   min-width: 8.5rem;
+}
+.explore-filter-pill {
+  position: relative;
+}
+.explore-filter-pill .ebfk-custom-select {
+  min-width: 140px;
+}
+.explore-filter-pill .ebfk-select-trigger {
+  min-height: auto;
+  padding: 0 .25rem;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  box-shadow: none;
+  color: inherit;
+}
+.explore-filter-pill .ebfk-select-trigger:hover,
+.explore-filter-pill .ebfk-select-trigger.is-open {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.explore-filter-pill .ebfk-select-menu {
+  left: auto;
+  right: 0;
+  min-width: 175px;
 }
 
 /* Leaderboard category pill embedding */

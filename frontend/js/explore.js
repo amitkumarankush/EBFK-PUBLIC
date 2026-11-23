@@ -12,6 +12,8 @@ function setExploreLocationOptions(select, values, allLabel) {
   const options = [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b));
   select.replaceChildren(new Option(allLabel, ''), ...options.map(value => new Option(value, value)));
   if (options.includes(previous)) select.value = previous;
+  else select.value = '';
+  if (window.syncCustomDropdown) window.syncCustomDropdown(select);
 }
 
 function filterExploreLocations() {
