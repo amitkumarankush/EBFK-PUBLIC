@@ -4,6 +4,7 @@ const rankAreaButtons = document.querySelectorAll('[data-rank-area]');
 const rankCategory = document.querySelector('#rank-category');
 const rankDescription = document.querySelector('#rank-description');
 const rankResults = document.querySelector('#ranking');
+const rankMore = document.querySelector('#rank-more');
 const rankSummary = document.querySelector('#rank-summary');
 const rankMap = document.querySelector('#rank-map');
 const rankDetails = document.querySelector('#rank-details-heading');
@@ -26,6 +27,8 @@ let reportLoadFailed = false;
 let showDemo = false;
 let leaderboardRequest = 0;
 let selectedReport;
+const rankPageSize = 100;
+let rankLimit = rankPageSize;
 let rankArea = 'city';
 let rankCity = 'Patna';
 let rankState = 'Bihar';
@@ -251,8 +254,9 @@ function renderLeaderboard() {
   const pollution = reports.filter(report => pollutionCategories.includes(report.category));
   reports.sort((a, b) => riskScore(b) - riskScore(a) || weightedReportScore(b) - weightedReportScore(a) ||
     (b.createdAt || 0) - (a.createdAt || 0));
-  const top = reports.slice(0, 10);
-  const showing = `Showing ${top.length} of ${reports.length} reports in this area from the last 10 days.`;
+  const top = reports.slice(0, rankLimit);
+  rankMore.hidden = top.length === reports.length;
+  const showing = `Showing ${top.length} of ${reports.length} open reports in this area.`;
   if (showDemo) rankDescription.textContent = `Illustrative Patna reports with approximate map pins. ${showing}`;
   else if (reportLoadFailed) rankDescription.textContent = 'Saved reports could not be loaded. Reopen the leaderboard to retry.';
   else rankDescription.textContent = `Reported issues and their risk levels. ${showing}`;
@@ -326,13 +330,23 @@ function renderLeaderboard() {
 for (const button of rankAreaButtons) {
   button.addEventListener('click', () => {
     rankArea = button.dataset.rankArea;
+    rankLimit = rankPageSize;
     for (const areaButton of rankAreaButtons) {
       areaButton.setAttribute('aria-pressed', String(areaButton === button));
     }
     renderLeaderboard();
   });
 }
-rankCategory.addEventListener('change', renderLeaderboard);
+rankCategory.addEventListener('change', () => {
+  rankLimit = rankPageSize;
+  renderLeaderboard();
+});
+rankMore.addEventListener('click', () => {
+  const firstNewReport = rankLimit;
+  rankLimit += rankPageSize;
+  renderLeaderboard();
+  rankResults.querySelectorAll('button')[firstNewReport]?.focus();
+});
 
 async function openRiskLeaderboard(loadReports) {
   const request = ++leaderboardRequest;
@@ -348,8 +362,7 @@ async function openRiskLeaderboard(loadReports) {
 function loadLeaderboard() {
   return openRiskLeaderboard(async () => {
     const reports = await (sharedReportsEnabled ? loadSharedReports() : useReports('readonly', store => store.getAll()));
-    const cutoff = Date.now() - 10 * 86400000;
-    return reports.filter(report => report.visibility !== 'private' && report.createdAt >= cutoff);
+    return reports.filter(report => report.visibility !== 'private' && report.status !== 'resolved');
   });
 }
 

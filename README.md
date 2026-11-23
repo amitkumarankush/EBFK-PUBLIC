@@ -49,7 +49,8 @@ The server checks the original bytes for GPS data before storing files.
   and checks reports in the last 10 days every 24 hours. It reuses the
   previous assessment when the evidence, category, and model match. Failed
   assessments retain the previous severity and retry after an hour.
-  Leaderboard totals and ranks use a rolling 10-day window.
+  Leaderboard totals and ranks include open reports of any age. Reports
+  marked resolved are excluded.
 - Setting `DEEPSEEK_API_KEY` enables screening before publication.
   Import `backend/render.deepseek.env.example` after filling in
   your key privately. This mode accepts photos only. Photos are sent to

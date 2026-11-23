@@ -82,9 +82,9 @@ export function getReportStore() {
         return report ? (await expose([report],visitor,req))[0] : null;
       },
       async all(visitor) { return expose(await reports.find().sort({_id:-1}).toArray(),visitor); },
-      async recentRanking(visitor) {
+      async activeRanking(visitor) {
         const rows = await reports.find(
-          {createdAt:{$gte:Date.now()-rankingWindow},visibility:{$ne:'private'}},
+          {status:{$ne:'resolved'},visibility:{$ne:'private'}},
           {projection:{accountId:0,'reporter.email':0}}
         ).sort({createdAt:-1}).toArray();
         return expose(rows,visitor);
@@ -122,6 +122,7 @@ export function getReportStore() {
       async claimRisk() {
         const now = Date.now();
         return reports.findOneAndUpdate({
+          status:{$ne:'resolved'},
           $or:[{'riskAssessment.status':'pending'},{createdAt:{$gte:now-rankingWindow}}],
           'riskAssessment.nextAt':{$not:{$gt:now}},
           'riskAssessment.leaseUntil':{$not:{$gt:now}}

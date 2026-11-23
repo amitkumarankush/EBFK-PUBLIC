@@ -236,7 +236,7 @@ export async function handleRequest(req,res) {
     }
     if (path === '/api/reports') return json(res,200,await (await getReportStore()).all(reportVisitor(req)));
     if (path === '/api/ranking/reports') {
-      return json(res,200,await (await getReportStore()).recentRanking(reportVisitor(req)));
+      return json(res,200,await (await getReportStore()).activeRanking(reportVisitor(req)));
     }
     if (path === '/api/events') {
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','Connection':'keep-alive'});
