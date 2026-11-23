@@ -19,19 +19,20 @@ async function saveSharedReport(record) {
 }
 
 async function loadSharedReports() {
-  const response = await fetch('/api/reports');
+  let response = await fetch('/api/ranking/reports');
+  if (response.status === 404 || response.status === 405) response = await fetch('/api/reports');
   if (!response.ok) throw new Error('Reports unavailable.');
   return response.json();
 }
 
-function subscribeToReports(refresh) {
+function subscribeToReports(refresh, interval = 45000) {
   if (!sharedReportsEnabled) return;
   if (!location.hostname.endsWith('.vercel.app')) {
     const stream = new EventSource('/api/events');
     stream.addEventListener('reports', refresh);
     window.addEventListener('pagehide', event => { if (!event.persisted) stream.close(); });
   }
-  window.setInterval(() => { if (!document.hidden) refresh(); }, 45000 + Math.random() * 15000);
+  window.setInterval(() => { if (!document.hidden) refresh(); }, interval + Math.random() * interval / 3);
 }
 
 const suggestionDialog = document.querySelector('#suggestion-dialog');

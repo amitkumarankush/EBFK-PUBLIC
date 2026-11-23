@@ -46,16 +46,17 @@ async function processPendingRisk() {
   processingRisk = true;
   try {
     const store = await getReportStore();
-    for (;;) {
-      const report = await store.pendingRisk();
+    for (let index = 0; index < 10; index++) {
+      const report = await store.claimRisk();
       if (!report) break;
       let result;
       try {
         result = await assessReportRisk(report.category, await store.riskPhotos(report), aiConfig);
       } catch {
-        result = {risk:'Unrated', status:'review', reason:'AI assessment unavailable.'};
+        console.error('DeepSeek risk assessment failed. A retry is scheduled.');
       }
-      if (await store.saveRisk(report,result)) notifyReportChange();
+      if (await store.saveRisk(report,result) && result) notifyReportChange();
+      if (!result) break;
     }
   } finally {
     processingRisk = false;
@@ -225,6 +226,9 @@ export async function handleRequest(req,res) {
       return json(res,200,await (await getReportStore()).feed(risk,verified,id,reportVisitor(req),req));
     }
     if (path === '/api/reports') return json(res,200,await (await getReportStore()).all(reportVisitor(req)));
+    if (path === '/api/ranking/reports') {
+      return json(res,200,await (await getReportStore()).recentRanking(reportVisitor(req)));
+    }
     if (path === '/api/events') {
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','Connection':'keep-alive'});
       res.write(': connected\n\n');
@@ -276,6 +280,11 @@ export async function handleRequest(req,res) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const server = createServer(handleRequest);
   processPendingRisk().catch(() => console.error('Report assessment queue failed.'));
+  if (aiConfig) {
+    setInterval(() => {
+      processPendingRisk().catch(() => console.error('Report assessment queue failed.'));
+    }, 60000).unref();
+  }
   const host = process.env.BIND_ADDRESS || (process.env.RENDER === 'true' ? '0.0.0.0' : '127.0.0.1');
   server.listen(Number(process.env.PORT || 8080), host, () => {
     console.log('EBFK-PUBLIC listening on',host,'port',server.address().port);

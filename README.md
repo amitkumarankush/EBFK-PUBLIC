@@ -45,6 +45,10 @@ The server checks the original bytes for GPS data before storing files.
   risk assessment. `REPORT_AI_MODEL` defaults to `deepseek-flash`. Up to four
   supported photos, each at most 8 MB, are sent per report. Without an
   assessment the report remains Unrated.
+  While the backend is running, it checks for due assessments every minute
+  and reassesses reports in the last 10 days every 24 hours. Failed
+  assessments retain the previous severity and retry after an hour.
+  Leaderboard totals and ranks use a rolling 10-day window.
 - Setting `DEEPSEEK_API_KEY` enables screening before publication.
   Import `backend/render.deepseek.env.example` after filling in
   your key privately. This mode accepts photos only. Photos are sent to

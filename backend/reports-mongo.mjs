@@ -1,4 +1,5 @@
 import { Readable } from 'node:stream';
+import { randomUUID } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
 import { GridFSBucket } from 'mongodb';
 import { accountForRequest, communityStore } from './community-mongo.mjs';
@@ -6,6 +7,8 @@ import { cloudinaryStorage } from './cloudinary-media.mjs';
 
 const key = value => value?.trim().toLowerCase() || '';
 const riskLevels = ['Unrated','Low','Medium','High','Critical'];
+const day = 86400000;
+const rankingWindow = 10 * day;
 let connecting;
 
 export function getReportStore() {
@@ -21,6 +24,7 @@ export function getReportStore() {
       reports.createIndex({cityKey:1,stateKey:1,riskLevel:-1,likeCount:-1,_id:-1}),
       reports.createIndex({category:1,'coordinates.lat':1}),
       reports.createIndex({'riskAssessment.status':1,_id:1}),
+      reports.createIndex({createdAt:-1}),
       likes.createIndex({reportId:1,visitor:1},{unique:true})
     ]);
     const allocate = async name => (await counters.findOneAndUpdate(
@@ -74,6 +78,13 @@ export function getReportStore() {
         return report ? (await expose([report],visitor,req))[0] : null;
       },
       async all(visitor) { return expose(await reports.find().sort({_id:-1}).toArray(),visitor); },
+      async recentRanking(visitor) {
+        const rows = await reports.find(
+          {createdAt:{$gte:Date.now()-rankingWindow},visibility:{$ne:'private'}},
+          {projection:{accountId:0,'reporter.email':0}}
+        ).sort({createdAt:-1}).toArray();
+        return expose(rows,visitor);
+      },
       async feed(risk,verified,id,visitor,req) {
         const rows=await reports.find({$or:[
           {riskLevel:{$lt:risk}},{riskLevel:risk,verified:{$lt:verified}},
@@ -104,8 +115,14 @@ export function getReportStore() {
         const file=await bucket.find({_id:id}).next();
         return file && {length:file.length,type:file.metadata.type,open:options=>bucket.openDownloadStream(id,options)};
       },
-      async pendingRisk() {
-        return reports.findOne({'riskAssessment.status':'pending'},{sort:{_id:1}});
+      async claimRisk() {
+        const now = Date.now();
+        return reports.findOneAndUpdate({
+          $or:[{'riskAssessment.status':'pending'},{createdAt:{$gte:now-rankingWindow}}],
+          'riskAssessment.nextAt':{$not:{$gt:now}},
+          'riskAssessment.leaseUntil':{$not:{$gt:now}}
+        },{$set:{'riskAssessment.lease':randomUUID(),'riskAssessment.leaseUntil':now+300000}},
+        {sort:{'riskAssessment.nextAt':1,createdAt:-1},returnDocument:'after'});
       },
       async riskPhotos(report) {
         const photos=[];
@@ -125,9 +142,14 @@ export function getReportStore() {
         return photos;
       },
       async saveRisk(report,result) {
-        const saved=await reports.updateOne({_id:report._id,evidence:report.evidence},{
-          $set:{risk:result.risk,riskLevel:Math.max(0,riskLevels.indexOf(result.risk)),riskAssessment:{status:result.status,reason:result.reason}}
-        });
+        const now = Date.now();
+        const $set = result ? {
+          risk:result.risk,
+          riskLevel:Math.max(0,riskLevels.indexOf(result.risk)),
+          riskAssessment:{status:result.status,reason:result.reason,assessedAt:now,nextAt:now+day}
+        } : {'riskAssessment.nextAt':now+3600000};
+        const update = result ? {$set} : {$set,$unset:{'riskAssessment.lease':'','riskAssessment.leaseUntil':''}};
+        const saved=await reports.updateOne({_id:report._id,'riskAssessment.lease':report.riskAssessment.lease},update);
         return Boolean(saved.modifiedCount);
       },
       async save(record,files,assess) {

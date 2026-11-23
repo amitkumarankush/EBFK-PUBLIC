@@ -246,7 +246,7 @@ function renderLeaderboard() {
   const pollution = reports.filter(report => pollutionCategories.includes(report.category));
   reports.sort((a, b) => weightedReportScore(b) - weightedReportScore(a) || riskScore(b) - riskScore(a) || (b.createdAt || 0) - (a.createdAt || 0));
   const top = reports.slice(0, 100);
-  const showing = `Showing ${top.length} of ${reports.length} reports in this area.`;
+  const showing = `Showing ${top.length} of ${reports.length} reports in this area from the last 10 days.`;
   if (showDemo) rankDescription.textContent = `Illustrative Patna reports with approximate map pins. ${showing}`;
   else if (reportLoadFailed) rankDescription.textContent = 'Saved reports could not be loaded. Reopen the leaderboard to retry.';
   else rankDescription.textContent = `Reported issues and their risk levels. ${showing}`;
@@ -264,9 +264,9 @@ function renderLeaderboard() {
     return card;
   }));
 
-  const nextSelection = top.includes(selectedReport) ? selectedReport
-    : showDemo ? top[0] : undefined;
-  if (nextSelection !== selectedReport) showProblemDetails(nextSelection);
+  const nextSelection = top.find(report => selectedReport && report.id === selectedReport.id)
+    ?? (showDemo ? top[0] : undefined);
+  if (JSON.stringify(nextSelection) !== JSON.stringify(selectedReport)) showProblemDetails(nextSelection);
   selectedReport = nextSelection;
   if (!top.length) {
     rankResults.textContent = category ? 'No reports in this category and area.' : 'No reports in this area.';
@@ -328,13 +328,9 @@ rankCategory.addEventListener('change', renderLeaderboard);
 
 async function openRiskLeaderboard(loadReports) {
   const request = ++leaderboardRequest;
-  selectedReport = undefined;
-  rankDescription.textContent = 'Loading saved reports…';
-  rankResults.replaceChildren();
-  rankSummary.replaceChildren();
-  showProblemDetails(null);
   const reports = await loadReports().catch(() => null);
   if (request !== leaderboardRequest) return;
+  if (reports === null && savedReports.length) return;
   savedReports = reports ?? [];
   reportLoadFailed = reports === null;
   showDemo = !sharedReportsEnabled && !reportLoadFailed && savedReports.length === 0;
@@ -344,14 +340,15 @@ async function openRiskLeaderboard(loadReports) {
 function loadLeaderboard() {
   return openRiskLeaderboard(async () => {
     const reports = await (sharedReportsEnabled ? loadSharedReports() : useReports('readonly', store => store.getAll()));
-    return reports.filter(report => report.visibility !== 'private');
+    const cutoff = Date.now() - 10 * 86400000;
+    return reports.filter(report => report.visibility !== 'private' && report.createdAt >= cutoff);
   });
 }
 
 document.addEventListener('DOMContentLoaded', () => {
   loadRankLocation();
   loadLeaderboard();
-  subscribeToReports(loadLeaderboard);
+  subscribeToReports(loadLeaderboard, 15000);
 });
 window.addEventListener('ebfk-account-change', () => { loadRankLocation(); renderLeaderboard(); });
 window.addEventListener('pagehide', closeRiskLeaderboard);
