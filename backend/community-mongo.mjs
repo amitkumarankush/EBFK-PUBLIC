@@ -81,6 +81,9 @@ export async function handleCommunity(req,res,url,json,notify,reportExists) {
     const secure=req.socket.encrypted || process.env.COMMUNITY_SECURE_COOKIE==='1' ? '; Secure' : '';
     const send=(status,value)=>{json(res,status,value);return true;};
     const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
+    if (resource==='account' && !id && !nested && method==='GET' && !cookie) {
+      return send(200,{account:null});
+    }
     if (resource==='account' && !nested && method==='GET' && id==='google-config') {
       if (!googleClientId) return send(503,{error:'Google sign-in is not configured on this server.'});
       const nonce=randomBytes(32).toString('hex');

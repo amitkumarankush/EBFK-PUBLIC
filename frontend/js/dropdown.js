@@ -141,12 +141,39 @@
 
     // Insert custom dropdown right after native select
     select.insertAdjacentElement('afterend', dropdown);
+    const trigger = dropdown.querySelector('.ebfk-select-trigger');
+    select.tabIndex = -1;
+    select.setAttribute('aria-hidden', 'true');
+    select.addEventListener('invalid', event => {
+      event.preventDefault();
+      trigger.focus();
+      openDropdown(dropdown);
+    });
+    for (const label of select.labels ?? []) {
+      if (!select.hasAttribute('aria-label')) {
+        const caption = [...label.childNodes].filter(node => node !== select && node !== dropdown)
+          .map(node => node.textContent.trim()).filter(Boolean).join(' ');
+        if (caption) trigger.setAttribute('aria-label', caption);
+      }
+      label.addEventListener('click', event => {
+        if (event.target.closest('button, a, input, select, textarea, .ebfk-custom-select')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        trigger.focus();
+        trigger.click();
+      });
+    }
+    if (select.dataset.dropdownPrefix) {
+      const prefix = document.createElement('span');
+      prefix.textContent = select.dataset.dropdownPrefix;
+      prefix.setAttribute('aria-hidden', 'true');
+      trigger.prepend(prefix);
+    }
 
     // Initial sync
     syncDropdownFromSelect(select, dropdown);
 
     // Event listener on trigger button
-    const trigger = dropdown.querySelector('.ebfk-select-trigger');
     trigger.addEventListener('click', event => {
       event.preventDefault();
       event.stopPropagation();

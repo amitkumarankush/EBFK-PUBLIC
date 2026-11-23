@@ -183,7 +183,7 @@ export async function handleRequest(req,res) {
     if (req.method !== 'GET') return json(res,405,{error:'Method unavailable.'});
     const reportRoute = path.match(/^\/api\/reports\/(\d+)$/);
     if (reportRoute) {
-      const report = await (await getReportStore()).get(Number(reportRoute[1]),reportVisitor(req));
+      const report = await (await getReportStore()).get(Number(reportRoute[1]),reportVisitor(req),req);
       return report ? json(res,200,report) : json(res,404,{error:'Report unavailable.'});
     }
     if (path === '/api/city-topics') {
@@ -201,7 +201,7 @@ export async function handleRequest(req,res) {
       const risk = match ? Number(match[1]) : 5;
       const verified = match ? Number(match[2]) : 0;
       const id = match ? Number(match[3]) : 0;
-      return json(res,200,await (await getReportStore()).feed(risk,verified,id,reportVisitor(req)));
+      return json(res,200,await (await getReportStore()).feed(risk,verified,id,reportVisitor(req),req));
     }
     if (path === '/api/reports') return json(res,200,await (await getReportStore()).all(reportVisitor(req)));
     if (path === '/api/events') {

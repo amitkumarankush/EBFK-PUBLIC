@@ -147,9 +147,9 @@ if (sharedReportsEnabled) {
   for (const attachment of record.evidence ?? []) {
     const video = attachment.type.startsWith('video/');
     const media = document.createElement(video ? 'video' : 'img');
+    if (video) { media.controls = true; media.preload = 'none'; }
+    else { media.alt = 'Report photo'; media.loading = 'lazy'; media.decoding = 'async'; }
     media.src = attachment.url;
-    if (video) { media.controls = true; media.preload = 'metadata'; }
-    else { media.alt = 'Report photo'; media.loading = 'lazy'; }
     media.style.cssText = 'width:min(100%,300px);max-height:200px;object-fit:contain;margin:.4rem';
     if (video) {
       card.append(media);
@@ -191,15 +191,11 @@ if (sharedReportsEnabled) {
     confirmReport.type = 'button';
     confirmReport.className = 'pill outline live-like';
     confirmReport.textContent = 'I can confirm';
-    confirmReport.hidden = true;
     const markConfirmed = () => {
       confirmReport.textContent = 'Confirmed';
       confirmReport.disabled = true;
     };
-    requestCommunity('confirmations?reportId=' + record.id).then(result => {
-      confirmReport.hidden = false;
-      if (result.confirmed) markConfirmed();
-    }).catch(() => {});
+    if (record.confirmed) markConfirmed();
     confirmReport.addEventListener('click', async () => {
       confirmReport.disabled = true;
       try {
@@ -216,7 +212,7 @@ if (sharedReportsEnabled) {
     share.className = 'pill outline live-like';
     share.textContent = 'Share Post';
     share.addEventListener('click', async () => {
-      const url = new URL(location.href);
+      const url = new URL(window.location.href);
       url.search = '';
       url.hash = card.id;
       try {
@@ -315,6 +311,7 @@ if (sharedReportsEnabled) {
     }
   }
   loadExploreBatch().then(openLinkedReport);
+  window.addEventListener('ebfk-account-change', () => loadExploreBatch());
   subscribeToReports(() => loadExploreBatch());
 } else {
   document.querySelector('#shared-feed-status').textContent = 'Open this site through the project server to view reports.';

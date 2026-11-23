@@ -60,8 +60,9 @@
           <button type="button" data-rank-area="state" aria-pressed="false"><i data-icon="region"></i><span><strong>My State</strong><small>Bihar</small></span></button>
           <button type="button" data-rank-area="india" aria-pressed="false"><i data-icon="india"></i><span><strong>India</strong><small>All States</small></span></button>
         </div>
-        <label class="rank-category-pill"><span>Category:</span>
-          <select id="rank-category">
+        <div class="rank-category-pill">
+          <label for="rank-category">Category:</label>
+          <select id="rank-category" aria-label="Category" data-dropdown-prefix="Category:">
             <option value="">All Developments</option>
             <option>Roads</option>
             <option>Waste</option>
@@ -75,7 +76,7 @@
             <option>Environment</option>
             <option>Other</option>
           </select>
-        </label>
+        </div>
       </div>
       <section class="rank-panel rank-regions" id="rank-regions" hidden>
         <h2 id="rank-regions-title"></h2>

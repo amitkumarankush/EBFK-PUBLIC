@@ -82,6 +82,15 @@ body.leaderboard-active {
   font: inherit;
   cursor: pointer;
 }
+.rank-category-pill:has(.ebfk-custom-select) {
+  padding: 0;
+}
+.rank-category-pill:has(.ebfk-custom-select) > label {
+  display: none;
+}
+.rank-category-pill .ebfk-custom-select > .ebfk-select-trigger {
+  padding: .3rem .65rem;
+}
 .rank-category-pill option { background: #082619; }
 .rank-category-pill:focus-within { outline: 2px solid #c2ff4e; outline-offset: 2px; }
 .rank-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }

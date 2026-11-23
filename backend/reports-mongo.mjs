@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { GridFSBucket } from 'mongodb';
-import { communityStore } from './community-mongo.mjs';
+import { accountForRequest, communityStore } from './community-mongo.mjs';
 import { cloudinaryStorage } from './cloudinary-media.mjs';
 
 const key = value => value?.trim().toLowerCase() || '';
@@ -38,27 +38,39 @@ export function getReportStore() {
       rest.liked = Boolean(visitor && visitor.has(_id));
       return {id:_id,...rest};
     }
-    async function expose(rows, visitor) {
+    async function expose(rows, visitor, req) {
+      const reportIds = rows.map(row=>row._id);
+      const confirmedIds = req && rows.length
+        ? accountForRequest(req,db).then(account => account
+          ? db.collection('confirmations').distinct('reportId',{accountId:account._id,reportId:{$in:reportIds}})
+          : [])
+        : [];
       const ids = visitor && rows.length
-        ? new Set(await likes.distinct('reportId',{visitor,reportId:{$in:rows.map(row=>row._id)}}))
-        : undefined;
-      return rows.map(row=>publicReport(row,ids));
+        ? likes.distinct('reportId',{visitor,reportId:{$in:reportIds}})
+        : [];
+      const [liked,confirmed] = await Promise.all([ids,confirmedIds]);
+      const likedSet = new Set(liked);
+      const confirmedSet = new Set(confirmed);
+      return rows.map(row=>({
+        ...publicReport(row,likedSet),
+        ...(req && {confirmed:confirmedSet.has(row._id)})
+      }));
     }
     return {
       async ping() { await db.command({ping:1}); },
       async exists(id) { return Boolean(await reports.findOne({_id:id},{projection:{_id:1}})); },
-      async get(id,visitor) {
+      async get(id,visitor,req) {
         const report=await reports.findOne({_id:id});
-        return report ? (await expose([report],visitor))[0] : null;
+        return report ? (await expose([report],visitor,req))[0] : null;
       },
       async all(visitor) { return expose(await reports.find().sort({_id:-1}).toArray(),visitor); },
-      async feed(risk,verified,id,visitor) {
+      async feed(risk,verified,id,visitor,req) {
         const rows=await reports.find({$or:[
           {riskLevel:{$lt:risk}},{riskLevel:risk,verified:{$lt:verified}},
           {riskLevel:risk,verified,_id:{$lt:id}}
         ]}).sort({riskLevel:-1,verified:-1,_id:-1}).limit(7).toArray();
         const page=rows.slice(0,6), last=page.at(-1);
-        return {items:await expose(page,visitor),next:rows.length>6 ? [last.riskLevel,last.verified,last._id].join(':') : null};
+        return {items:await expose(page,visitor,req),next:rows.length>6 ? [last.riskLevel,last.verified,last._id].join(':') : null};
       },
       async topics(city,state,visitor) {
         const rows=await reports.find({cityKey:key(city),stateKey:key(state)})
