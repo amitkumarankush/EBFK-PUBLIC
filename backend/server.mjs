@@ -1,4 +1,5 @@
 import { getReportStore } from './reports-mongo.mjs';
+import { describeDatabaseFailure } from './database-health.mjs';
 import { handleCommunity, recordMergeNotification, accountForRequest, communityStore } from './community-mongo.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { assessReportRisk } from './report-risk.mjs';
@@ -131,9 +132,15 @@ export async function handleRequest(req,res) {
       return json(res,429,{error:'Too many requests. Try again in a minute.'});
     }
     if (req.method === 'GET' && path === '/api/health') {
-      const store = await getReportStore();
-      await store.ping();
-      return json(res,200,{status:'ready'});
+      try {
+        const store = await getReportStore();
+        await store.ping();
+        return json(res,200,{status:'ready'});
+      } catch (error) {
+        const reason = describeDatabaseFailure(error);
+        console.error('Database health check failed:',reason);
+        return json(res,503,{status:'unavailable',reason});
+      }
     }
     if (req.method === 'POST' && path === '/api/photo-location') {
       if (req.headers['content-type'] !== 'image/jpeg') return json(res,415,{error:'Choose a JPEG photo to check its GPS metadata.'});
