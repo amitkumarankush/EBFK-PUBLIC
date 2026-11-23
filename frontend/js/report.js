@@ -6,48 +6,62 @@ const reportMedia = reportFields.media;
 const reportCamera = document.querySelector('#report-camera');
 const mediaContent = document.querySelector('#report-media-content');
 const mediaError = document.querySelector('#report-media-error');
-const checkPhotoLocation = document.querySelector('#check-photo-location');
 const photoLocationResult = document.querySelector('#photo-location-result');
+const photoGpsChecks = new WeakMap();
+let photoGpsRevision = 0;
 
-checkPhotoLocation.addEventListener('click', async () => {
-  const photo = reportFiles.find(file => file.type === 'image/jpeg');
-  if (!photo) {
-    photoLocationResult.textContent = 'Add a JPEG photo first.';
-    return;
-  }
-  if (!/^https?:$/.test(location.protocol)) {
-    photoLocationResult.textContent = 'Open the site through the project server to check photo GPS.';
-    return;
-  }
-  const coordinates = parseReportCoordinates(reportFields.coordinates.value.trim());
-  const query = coordinates ? '?' + new URLSearchParams(coordinates) : '';
-  checkPhotoLocation.disabled = true;
-  photoLocationResult.textContent = 'Checking the first JPEG photo…';
-  try {
-    const response = await fetch('/api/photo-location' + query, {
-      method:'POST', headers:{'Content-Type':'image/jpeg'}, body:photo
+function readPhotoGps(photo) {
+  if (!photoGpsChecks.has(photo)) {
+    const check = fetch('/api/photo-location', {
+      method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: photo
+    }).then(async response => {
+      if (!response.ok) throw new Error('Photo GPS unavailable.');
+      return (await response.json()).gps;
+    }).catch(error => {
+      photoGpsChecks.delete(photo);
+      throw error;
     });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error);
-    if (!reportFiles.includes(photo)) {
-      photoLocationResult.textContent = 'The attachment changed. Check the current photo again.';
-      return;
-    }
-    if (!result.gps) {
-      photoLocationResult.textContent = 'This photo has no readable GPS metadata.';
-      return;
-    }
-    const {lat, lon} = result.gps;
-    const comparison = !coordinates ? 'Set the report location to compare.' :
-      result.verification.status === 'verified' ? 'Within 150 metres of the report location.' :
-      'More than 150 metres from the report location.';
-    photoLocationResult.textContent = 'Photo latitude ' + lat.toFixed(6) + ', longitude ' + lon.toFixed(6) + '. ' + comparison;
-  } catch {
-    photoLocationResult.textContent = 'The photo GPS check failed. Check that the project server is running and try again.';
-  } finally {
-    checkPhotoLocation.disabled = false;
+    photoGpsChecks.set(photo, check);
   }
-});
+  return photoGpsChecks.get(photo);
+}
+
+function photoDistance(from, to) {
+  const radians = degrees => degrees * Math.PI / 180;
+  const a = Math.sin(radians(to.lat - from.lat) / 2) ** 2
+    + Math.cos(radians(from.lat)) * Math.cos(radians(to.lat))
+    * Math.sin(radians(to.lon - from.lon) / 2) ** 2;
+  return 12742000 * Math.asin(Math.sqrt(Math.min(1, a)));
+}
+
+async function updatePhotoGps() {
+  const revision = ++photoGpsRevision;
+  const photos = reportFiles.filter(file => file.type === 'image/jpeg');
+  if (!photos.length || !/^https?:$/.test(location.protocol)) {
+    photoLocationResult.textContent = '';
+    return;
+  }
+  photoLocationResult.textContent = 'Checking photo GPS…';
+  try {
+    const points = (await Promise.all(photos.map(readPhotoGps))).filter(Boolean);
+    if (revision !== photoGpsRevision) return;
+    const coordinates = parseReportCoordinates(reportFields.coordinates.value.trim());
+    if (!points.length) {
+      photoLocationResult.textContent = 'No readable GPS metadata found in the JPEG photos.';
+    } else if (!coordinates) {
+      photoLocationResult.textContent = 'Photo GPS found. Set the report location to compare.';
+    } else {
+      photoLocationResult.textContent = points.every(point => photoDistance(coordinates, point) <= 150)
+        ? 'Photo GPS matches the report location within 150 metres.'
+        : 'At least one photo GPS location is more than 150 metres from the report location.';
+    }
+  } catch {
+    if (revision === photoGpsRevision) {
+      photoLocationResult.textContent = 'The automatic photo GPS preview is unavailable. GPS will be checked again on submission.';
+    }
+  }
+}
+
 const tagInput = document.querySelector('#report-tag-input');
 const tagList = document.querySelector('#report-tags');
 const locationFields = document.querySelector('#report-location-fields');
@@ -124,6 +138,7 @@ function showReportMap() {
     locationPin.setLatLng(position);
     confirmLocation.disabled = false;
     reportFields.coordinates.value = position.lat.toFixed(6) + ', ' + position.lng.toFixed(6);
+    updatePhotoGps();
     if (locationAccuracyCircle) {
       locationAccuracyCircle.setLatLng(position);
     }
@@ -176,6 +191,7 @@ confirmLocation.addEventListener('click', () => {
 });
 
 reportFields.coordinates.addEventListener('change', () => {
+  updatePhotoGps();
   const coordinates = parseReportCoordinates(reportFields.coordinates.value.trim());
   if (coordinates) centerReportMap(coordinates);
   locationStatus.textContent = '';
@@ -240,6 +256,7 @@ async function reverseGeocode(lat, lon, signal) {
 async function namePinnedLocation({ lat, lon, accuracy }) {
   clearLocationSearch();
   reportFields.coordinates.value = lat.toFixed(6) + ', ' + lon.toFixed(6);
+  updatePhotoGps();
 
   const request = new AbortController();
   locationSearchRequest = request;
@@ -280,6 +297,7 @@ function selectLocation(label, coordinates, city, state) {
   clearLocationSearch();
   reportFields.location.value = label.slice(0, reportFields.location.maxLength);
   reportFields.coordinates.value = coordinates.lat.toFixed(6) + ', ' + coordinates.lon.toFixed(6);
+  updatePhotoGps();
   reportFields.city.value = (city || '').slice(0, reportFields.city.maxLength);
   reportFields.state.value = (state || '').slice(0, reportFields.state.maxLength);
   centerReportMap(coordinates);
@@ -662,6 +680,7 @@ function renderEvidence() {
     return tile;
   }));
   mediaContent.hidden = !reportFiles.length;
+  updatePhotoGps();
 }
 
 for (const picker of [reportMedia, reportCamera]) {

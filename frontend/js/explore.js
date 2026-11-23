@@ -117,7 +117,7 @@ if (sharedReportsEnabled) {
 
   function makeLiveCard(record) {
   const card = document.createElement('article');
-    card.className = 'explore-post post-body';
+    card.className = 'explore-post post-body live-report-card';
     card.id = 'report-' + record.id;
     card.dataset.risk = ['Unrated','Low','Medium','High','Critical'].indexOf(record.risk);
     card.dataset.gps = Number(record.verification?.status === 'verified');
@@ -129,7 +129,7 @@ if (sharedReportsEnabled) {
   const location = document.createElement('button');
   location.type = 'button';
   location.className = 'post-location';
-  const address = [record.location,record.city,record.state].filter(Boolean).join(', ');
+  const address = [...new Set([record.location,record.city,record.state].filter(Boolean))].join(', ');
   location.textContent = address;
   location.addEventListener('click', () => showExploreMap(address));
   const description = document.createElement('p');
@@ -147,7 +147,20 @@ if (sharedReportsEnabled) {
   risk.className = 'post-severity severity-' + (record.risk || 'unrated').toLowerCase();
   risk.textContent = record.riskAssessment?.status === 'pending' ? 'Assessing risk' : (record.risk || 'Unrated');
   if (record.riskAssessment?.reason) risk.title = record.riskAssessment.reason;
-  card.append(title, badge, risk, location, description);
+  const copy = document.createElement('div');
+  copy.className = 'live-report-copy';
+  const author = document.createElement('strong');
+  author.className = 'live-report-author';
+  author.textContent = record.reporter?.name || 'Community member';
+  const tags = document.createElement('div');
+  tags.className = 'live-report-tags';
+  tags.append(badge,risk);
+  copy.append(author,location,title,tags,description);
+  card.append(copy);
+  const gallery = document.createElement('div');
+  gallery.className = 'live-report-media';
+  const actions = document.createElement('div');
+  actions.className = 'live-report-actions';
   const photos = [];
   for (const attachment of record.evidence ?? []) {
     const video = attachment.type.startsWith('video/');
@@ -155,20 +168,28 @@ if (sharedReportsEnabled) {
     if (video) { media.controls = true; media.preload = 'none'; }
     else { media.alt = 'Report photo'; media.loading = 'lazy'; media.decoding = 'async'; }
     media.src = attachment.url;
-    media.style.cssText = 'width:min(100%,300px);max-height:200px;object-fit:contain;margin:.4rem';
     if (video) {
-      card.append(media);
+      gallery.append(media);
     } else {
-      const index=photos.push(media)-1;
+      photos.push(media);
+    }
+  }
+  if (photos.length) {
       const button=document.createElement('button');
       button.type='button';
       button.className='live-photo-button';
-      button.setAttribute('aria-label','Enlarge photo '+(index+1));
-      button.append(media);
-      button.addEventListener('click',()=>showExplorePhotos(photos,index));
-      card.append(button);
-    }
+      button.setAttribute('aria-label','View report photos (' + photos.length + ')');
+      button.append(photos[0]);
+      if (photos.length > 1) {
+        const count = document.createElement('span');
+        count.textContent = photos.length + ' photos';
+        button.append(count);
+      }
+      button.addEventListener('click',()=>showExplorePhotos(photos,0));
+      gallery.prepend(button);
   }
+  if (gallery.childElementCount) card.append(gallery);
+  card.append(actions);
     const like = document.createElement('button');
     like.type = 'button';
     like.className = 'pill outline live-like';
@@ -191,7 +212,7 @@ if (sharedReportsEnabled) {
         like.disabled = false;
       }
     });
-    card.append(like);
+    actions.append(like);
     const confirmReport = document.createElement('button');
     confirmReport.type = 'button';
     confirmReport.className = 'pill outline live-like';
@@ -212,7 +233,7 @@ if (sharedReportsEnabled) {
         confirmReport.disabled = false;
       }
     });
-    card.append(confirmReport);
+    actions.append(confirmReport);
     const share = document.createElement('button');
     share.type = 'button';
     share.className = 'pill outline live-like';
@@ -231,7 +252,7 @@ if (sharedReportsEnabled) {
         if (error.name !== 'AbortError') status.textContent = 'Unable to share this post. Open its link from the address bar after selecting the report.';
       }
     });
-    card.append(share);
+    actions.append(share);
     return card;
   }
 

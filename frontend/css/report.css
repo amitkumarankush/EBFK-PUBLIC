@@ -289,6 +289,5 @@
   .report-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .report-thumbnails { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-#check-photo-location { margin-top: .45rem; font-size: .85rem; }
 #photo-location-result { margin: .35rem 0 0; color: var(--muted-dark-surface, #c8dfce); font-size: .85rem; }
 #photo-location-result:empty { display: none; }
