@@ -4,7 +4,7 @@ document.body.insertAdjacentHTML('beforeend', `
     <button class="close" type="button" data-account-close aria-label="Close">×</button>
 
     <section class="auth-card google-auth-card" id="google-auth-section" tabindex="-1">
-      <img class="auth-logo" src="assets/images/logo.png" alt="EBFK-PUBLIC">
+      <img class="auth-logo" src="assets/images/logo.webp" alt="EBFK-PUBLIC">
       <h2 id="google-auth-title">Welcome to EBFK-PUBLIC <span aria-hidden="true">🚀</span></h2>
       <p class="auth-subtitle">Sign in or create an account with Google to report civic issues, share opinions, and build a better city together.</p>
 
@@ -171,7 +171,7 @@ function loadGoogleClient() {
 }
 
 function renderGoogleEntry() {
-  if (!googleButton || communityAccount) return;
+  if (!googleButton || !authDialog?.open || communityAccount) return;
   if (googleSetup && Date.now() < googleSetupExpires) return;
   googleSetupExpires = Date.now() + 240000;
   googleButton.replaceChildren();
@@ -199,8 +199,8 @@ function showAccountPanel() {
     profileDialog?.showModal();
     return;
   }
-  renderGoogleEntry();
   authDialog?.showModal();
+  renderGoogleEntry();
 }
 
 function isProfileComplete() {
@@ -289,7 +289,6 @@ try {
 
 if (/^https?:$/.test(location.protocol)) {
   const initialAccount = communityAccount;
-  renderGoogleEntry();
   requestCommunity('account').then(({account}) => {
     if (communityAccount !== initialAccount) return;
     if (account) {
@@ -297,7 +296,7 @@ if (/^https?:$/.test(location.protocol)) {
     } else {
       setCommunityAccount(null);
     }
-  }).catch(() => {}).finally(renderGoogleEntry);
+  }).catch(() => {});
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && !communityAccount) renderGoogleEntry();
   });
