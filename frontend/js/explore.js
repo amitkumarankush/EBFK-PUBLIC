@@ -119,6 +119,9 @@ if (sharedReportsEnabled) {
   const card = document.createElement('article');
     card.className = 'explore-post post-body';
     card.id = 'report-' + record.id;
+    card.dataset.risk = ['Unrated','Low','Medium','High','Critical'].indexOf(record.risk);
+    card.dataset.gps = Number(record.verification?.status === 'verified');
+    card.dataset.reportId = record.id;
     card.dataset.city = record.city || '';
     card.dataset.state = record.state || '';
   const title = document.createElement('h3');
@@ -263,6 +266,13 @@ if (sharedReportsEnabled) {
         cursor = next;
       }
       liveFeed.hidden = !displayed.size;
+      const ordered = [...liveFeed.children].sort((a,b) =>
+        Number(b.dataset.risk) - Number(a.dataset.risk) ||
+        Number(b.dataset.gps) - Number(a.dataset.gps) ||
+        Number(b.dataset.reportId) - Number(a.dataset.reportId));
+      ordered.forEach((card,index) => {
+        if (liveFeed.children[index] !== card) liveFeed.insertBefore(card,liveFeed.children[index] ?? null);
+      });
       more.hidden = !cursor;
       setExploreLocationOptions(exploreState, exploreLocationPosts().map(post => post.dataset.state), 'All states');
       updateExploreCities();

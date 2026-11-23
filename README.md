@@ -11,14 +11,26 @@ to verify database readiness. Configure
 
 All server storage uses MongoDB. This starts with an empty database and
 does not import or seed SQLite demo data. Reports and browser likes are
-stored in MongoDB collections, with attachments in GridFS. Accounts,
+stored in MongoDB collections. Accounts,
 sessions, opinions, comments, suggestions, and confirmations are separate
 collections. Browser-only prototype data is not uploaded automatically.
 
+The website lives in `frontend/`, the Node.js application in `backend/`,
+and the Vercel adapter in `api/`. Public URLs stay the same.
+
+Set `CLOUDINARY_URL` in the local ignored `.env` file and in the Vercel
+server environment to store new report photos in the `EBFK-PUBLIC` folder.
+Use a rotated API secret if a credential was shared in chat. The frontend
+never receives the secret. Cloudinary photos are delivered by CDN redirects.
+Older attachments, videos, and uploads with Cloudinary disabled use GridFS.
+The server checks the original bytes for GPS data before storing files.
+
 ## Reports
 
-- Explore reads six reports at a time. Report, like, and risk changes are
-  delivered as server-sent events.
+- Explore reads six reports at a time, with Critical first, then High, Medium,
+  Low, and Unrated. Within each tier a GPS match takes precedence, then recency.
+  MongoDB uses an index matching that order. The local server delivers updates
+  over server-sent events, and hosted pages have a periodic refresh fallback.
 - JPEG EXIF and supported MP4/MOV location metadata are compared against
   the reported location using a 150-metre threshold. A GPS match is not
   proof of authenticity. Original media metadata remains in attachments.
@@ -44,6 +56,9 @@ Existing password accounts with the same email are not automatically linked
 to a Google account. This setup is intended for a single server process.
 A public launch still needs moderation, a deployment
 health check, and distributed rate limiting if scaled beyond one process.
+These changes do not establish capacity for 100,000 simultaneous users.
+Test against the expected concurrent workload before rollout, and move large
+uploads to a direct, signed storage flow to avoid platform request-size limits.
 
 ## Backend architecture
 

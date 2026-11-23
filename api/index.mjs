@@ -1,4 +1,4 @@
-import { handleRequest } from '../server.mjs';
+import { handleRequest } from '../backend/server.mjs';
 
 export default function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');

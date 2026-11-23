@@ -2,7 +2,7 @@
   "name": "ebfk-public",
   "private": true,
   "scripts": {
-    "start": "node --env-file-if-exists=.env server.mjs"
+    "start": "node --env-file-if-exists=.env backend/server.mjs"
   },
   "engines": {
     "node": ">=24"

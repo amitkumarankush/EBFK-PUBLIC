@@ -13,7 +13,7 @@ export async function communityStore() {
   if (!uri) throw failure(503,'MongoDB is not configured.');
   pending ??= (async () => {
     const {MongoClient,ObjectId} = await import('mongodb');
-    const client = new MongoClient(uri,{serverSelectionTimeoutMS:5000});
+    const client = new MongoClient(uri,{serverSelectionTimeoutMS:5000,maxPoolSize:30,maxConnecting:2,waitQueueTimeoutMS:5000});
     try {
       await client.connect();
       const db = client.db(process.env.MONGODB_DATABASE || 'ebfk_public');

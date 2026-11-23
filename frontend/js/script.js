@@ -26,9 +26,12 @@ async function loadSharedReports() {
 
 function subscribeToReports(refresh) {
   if (!sharedReportsEnabled) return;
-  const stream = new EventSource('/api/events');
-  stream.addEventListener('reports', refresh);
-  stream.addEventListener('open', refresh);
+  if (!location.hostname.endsWith('.vercel.app')) {
+    const stream = new EventSource('/api/events');
+    stream.addEventListener('reports', refresh);
+    window.addEventListener('pagehide', event => { if (!event.persisted) stream.close(); });
+  }
+  window.setInterval(() => { if (!document.hidden) refresh(); }, 45000 + Math.random() * 15000);
 }
 
 const suggestionDialog = document.querySelector('#suggestion-dialog');

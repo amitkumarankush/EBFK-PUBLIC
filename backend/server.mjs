@@ -9,13 +9,17 @@ import { stat } from 'node:fs/promises';
 import { dirname, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = dirname(fileURLToPath(import.meta.url));
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../frontend');
 const streams = new Set();
 const rateWindows = new Map();
+let nextRateSweep = 0;
 function permitsRequest(req, path) {
   const limit = ['/api/reports','/api/photo-location'].includes(path) ? 12 : path.startsWith('/api/community/account/') ? 20 : 60;
   const now = Date.now();
-  for (const [key,window] of rateWindows) if (window.end <= now) rateWindows.delete(key);
+  if (now >= nextRateSweep) {
+    for (const [key,window] of rateWindows) if (window.end <= now) rateWindows.delete(key);
+    nextRateSweep = now + 60000;
+  }
   const key = req.socket.remoteAddress + ':' + limit;
   let window = rateWindows.get(key);
   if (!window) {
@@ -185,11 +189,12 @@ export async function handleRequest(req,res) {
     if (path === '/api/feed') {
       const params = new URL(req.url,'http://localhost').searchParams;
       const cursor = params.get('before') ?? '';
-      const match = cursor.match(/^([01]):([1-9]\d{0,14})$/);
+      const match = cursor.match(/^([0-4]):([01]):([1-9]\d{0,14})$/);
       if (cursor && !match) return json(res,400,{error:'Invalid feed cursor.'});
-      const tier = match ? Number(match[1]) : 2;
-      const id = match ? Number(match[2]) : 0;
-      return json(res,200,await (await getReportStore()).feed(tier,id,reportVisitor(req)));
+      const risk = match ? Number(match[1]) : 5;
+      const verified = match ? Number(match[2]) : 0;
+      const id = match ? Number(match[3]) : 0;
+      return json(res,200,await (await getReportStore()).feed(risk,verified,id,reportVisitor(req)));
     }
     if (path === '/api/reports') return json(res,200,await (await getReportStore()).all(reportVisitor(req)));
     if (path === '/api/events') {
@@ -204,6 +209,7 @@ export async function handleRequest(req,res) {
     if (media) {
       const file=await (await getReportStore()).media(Number(media[1]));
       if (!file) return json(res,404,{error:'Attachment unavailable.'});
+      if (file.url) return res.writeHead(302,{'Location':file.url,'Cache-Control':'public, max-age=300'}).end();
       const headers={'Content-Type':file.type,'Content-Length':file.length,'Cache-Control':'public, max-age=86400','Accept-Ranges':'bytes'};
       let options;
       let status=200;

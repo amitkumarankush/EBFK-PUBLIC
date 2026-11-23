@@ -2,6 +2,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { GridFSBucket } from 'mongodb';
 import { communityStore } from './community-mongo.mjs';
+import { cloudinaryStorage } from './cloudinary-media.mjs';
 
 const key = value => value?.trim().toLowerCase() || '';
 const riskLevels = ['Unrated','Low','Medium','High','Critical'];
@@ -12,9 +13,11 @@ export function getReportStore() {
     const reports = db.collection('reports');
     const likes = db.collection('reportLikes');
     const counters = db.collection('counters');
+    const photoAssets = db.collection('reportPhotoAssets');
+    const cloud = cloudinaryStorage();
     const bucket = new GridFSBucket(db,{bucketName:'reportMedia'});
     await Promise.all([
-      reports.createIndex({verified:-1,_id:-1}),
+      reports.createIndex({riskLevel:-1,verified:-1,_id:-1}),
       reports.createIndex({cityKey:1,stateKey:1,riskLevel:-1,likeCount:-1,_id:-1}),
       reports.createIndex({category:1,'coordinates.lat':1}),
       reports.createIndex({'riskAssessment.status':1,_id:1}),
@@ -49,11 +52,13 @@ export function getReportStore() {
         return report ? (await expose([report],visitor))[0] : null;
       },
       async all(visitor) { return expose(await reports.find().sort({_id:-1}).toArray(),visitor); },
-      async feed(tier,id,visitor) {
-        const rows=await reports.find({$or:[{verified:{$lt:tier}},{verified:tier,_id:{$lt:id}}]})
-          .sort({verified:-1,_id:-1}).limit(7).toArray();
+      async feed(risk,verified,id,visitor) {
+        const rows=await reports.find({$or:[
+          {riskLevel:{$lt:risk}},{riskLevel:risk,verified:{$lt:verified}},
+          {riskLevel:risk,verified,_id:{$lt:id}}
+        ]}).sort({riskLevel:-1,verified:-1,_id:-1}).limit(7).toArray();
         const page=rows.slice(0,6), last=page.at(-1);
-        return {items:await expose(page,visitor),next:rows.length>6 ? last.verified+':'+last._id : null};
+        return {items:await expose(page,visitor),next:rows.length>6 ? [last.riskLevel,last.verified,last._id].join(':') : null};
       },
       async topics(city,state,visitor) {
         const rows=await reports.find({cityKey:key(city),stateKey:key(state)})
@@ -72,6 +77,8 @@ export function getReportStore() {
         });
       },
       async media(id) {
+        const photo=await photoAssets.findOne({_id:id});
+        if (photo) return photo;
         const file=await bucket.find({_id:id}).next();
         return file && {length:file.length,type:file.metadata.type,open:options=>bucket.openDownloadStream(id,options)};
       },
@@ -82,6 +89,11 @@ export function getReportStore() {
         const photos=[];
         for (const evidence of report.evidence.filter(file=>['image/jpeg','image/png','image/webp'].includes(file.type)).slice(0,4)) {
           const id=Number(evidence.url.split('/').pop());
+          const photo=await photoAssets.findOne({_id:id});
+          if (photo) {
+            if (cloud && photo.length<=8*1024*1024) photos.push(await cloud.read(photo));
+            continue;
+          }
           const file=await bucket.find({_id:id,length:{$lte:8*1024*1024}}).next();
           if (!file) continue;
           const chunks=[];
@@ -96,8 +108,18 @@ export function getReportStore() {
         });
         return Boolean(saved.modifiedCount);
       },
-      save(record,files,assess) {
-        return serialize(async()=>{
+      async save(record,files,assess) {
+        const prepared = new Map();
+        const used = new Set();
+        try {
+          if (cloud) {
+            for (const file of files) {
+              if (file.type.startsWith('image/') && !prepared.has(file.hash)) {
+                prepared.set(file.hash,await cloud.upload(file));
+              }
+            }
+          }
+          return await serialize(async()=>{
           const candidates=record.coordinates ? await reports.find({
             category:record.category,'coordinates.lat':{$gte:record.coordinates.lat-.002,$lte:record.coordinates.lat+.002},
             'evidence.hash':{$in:files.map(file=>file.hash)}
@@ -111,14 +133,22 @@ export function getReportStore() {
           const seen=new Set((match?.evidence ?? []).map(file=>file.hash));
           const evidence=[];
           const uploaded=[];
+          const storedPhotos=[];
           try {
             for (const file of files) {
               if (seen.has(file.hash)) continue;
               if ((match?.evidence.length ?? 0)+evidence.length>=20) break;
               seen.add(file.hash);
               const mediaId=await allocate('media');
-              uploaded.push(mediaId);
-              await pipeline(Readable.from([file.content]),bucket.openUploadStreamWithId(mediaId,String(mediaId),{metadata:{type:file.type}}));
+              const photo=prepared.get(file.hash);
+              if (photo) {
+                await photoAssets.insertOne({_id:mediaId,...photo});
+                storedPhotos.push(mediaId);
+                used.add(file.hash);
+              } else {
+                uploaded.push(mediaId);
+                await pipeline(Readable.from([file.content]),bucket.openUploadStreamWithId(mediaId,String(mediaId),{metadata:{type:file.type}}));
+              }
               evidence.push({type:file.type,url:'/api/media/'+mediaId,hash:file.hash});
             }
             if (match) {
@@ -135,9 +165,14 @@ export function getReportStore() {
             return {id,merged:Boolean(match)};
           } catch (error) {
             await Promise.allSettled(uploaded.map(id=>bucket.delete(id)));
+            await photoAssets.deleteMany({_id:{$in:storedPhotos}}).catch(() => {});
+            used.clear();
             throw error;
           }
-        });
+          });
+        } finally {
+          if (cloud) await Promise.allSettled([...prepared].filter(([hash])=>!used.has(hash)).map(([,asset])=>cloud.remove(asset)));
+        }
       }
     };
   }).catch(error=>{connecting=undefined;throw error;});

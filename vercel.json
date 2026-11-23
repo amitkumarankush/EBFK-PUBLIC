@@ -6,30 +6,38 @@
       "use": "@vercel/node"
     },
     {
-      "src": "*.html",
+      "src": "frontend/*.html",
       "use": "@vercel/static"
     },
     {
-      "src": "css/**",
+      "src": "frontend/css/**",
       "use": "@vercel/static"
     },
     {
-      "src": "js/**",
+      "src": "frontend/js/**",
       "use": "@vercel/static"
     },
     {
-      "src": "assets/**",
+      "src": "frontend/assets/**",
       "use": "@vercel/static"
     }
   ],
   "routes": [
     {
       "src": "^/$",
-      "dest": "/index.html"
+      "dest": "/frontend/index.html"
     },
     {
       "src": "^/api/(.*)$",
       "dest": "/api/index.mjs?__ebfk_path=$1"
+    },
+    {
+      "src": "^/([a-z-]+\\.html)$",
+      "dest": "/frontend/$1"
+    },
+    {
+      "src": "^/(css|js|assets)/(.*)$",
+      "dest": "/frontend/$1/$2"
     },
     {
       "handle": "filesystem"
