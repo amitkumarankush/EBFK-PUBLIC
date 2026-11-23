@@ -248,5 +248,8 @@ export async function handleRequest(req,res) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const server = createServer(handleRequest);
   processPendingRisk().catch(() => console.error('Report assessment queue failed.'));
-  server.listen(Number(process.env.PORT || 8080), process.env.BIND_ADDRESS || '127.0.0.1', () => console.log('EBFK-PUBLIC listening on port',server.address().port));
+  const host = process.env.BIND_ADDRESS || (process.env.RENDER === 'true' ? '0.0.0.0' : '127.0.0.1');
+  server.listen(Number(process.env.PORT || 8080), host, () => {
+    console.log('EBFK-PUBLIC listening on',host,'port',server.address().port);
+  });
 }
