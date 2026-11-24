@@ -36,8 +36,12 @@ export function getReportStore() {
       writer = job.catch(() => {});
       return job;
     }
-    function publicReport(record, visitor) {
-      const {_id, cityKey, stateKey, verified, riskLevel, ...rest} = record;
+    function publicReport(record, visitor, author) {
+      const {_id, accountId, reporter, cityKey, stateKey, verified, riskLevel, ...rest} = record;
+      if (reporter || author) {
+        rest.reporter = {name:author?.name || reporter?.name};
+        if (typeof author?.photo === 'string' && author.photo.startsWith('https://')) rest.reporter.photo = author.photo;
+      }
       rest.evidence = rest.evidence.map(({type,url})=>({type,url}));
       if (rest.riskAssessment) {
         const {status,reason,assessedAt,score} = rest.riskAssessment;
@@ -46,7 +50,7 @@ export function getReportStore() {
       rest.liked = Boolean(visitor && visitor.has(_id));
       return {id:_id,...rest};
     }
-    async function expose(rows, visitor, req) {
+    async function expose(rows, visitor, req, includeAuthors = Boolean(req)) {
       const reportIds = rows.map(row=>row._id);
       const confirmedIds = req && rows.length
         ? accountForRequest(req,db).then(account => account
@@ -62,12 +66,17 @@ export function getReportStore() {
           {$group:{_id:'$reportId',count:{$sum:1}}}
         ]).toArray()
         : [];
-      const [liked,confirmed,counts] = await Promise.all([ids,confirmedIds,communityCounts]);
+      const authorIds = includeAuthors ? rows.flatMap(row => row.accountId ? [row.accountId] : []) : [];
+      const authors = authorIds.length
+        ? db.collection('accounts').find({_id:{$in:authorIds}}, {projection:{name:1,photo:1}}).toArray()
+        : [];
+      const [liked,confirmed,counts,profiles] = await Promise.all([ids,confirmedIds,communityCounts,authors]);
+      const authorsById = new Map(profiles.map(profile => [String(profile._id),profile]));
       const likedSet = new Set(liked);
       const confirmedSet = new Set(confirmed);
       const countsByReport = new Map(counts.map(({_id,count})=>[_id,count]));
       return rows.map(row=>({
-        ...publicReport(row,likedSet),
+        ...publicReport(row,likedSet,authorsById.get(String(row.accountId))),
         ...(req && {confirmed:confirmedSet.has(row._id),communityConfirmations:countsByReport.get(row._id) ?? 0})
       }));
     }
@@ -85,9 +94,9 @@ export function getReportStore() {
       async activeRanking(visitor) {
         const rows = await reports.find(
           {status:{$ne:'resolved'},visibility:{$ne:'private'}},
-          {projection:{accountId:0,'reporter.email':0}}
+          {projection:{'reporter.email':0}}
         ).sort({createdAt:-1}).toArray();
-        return expose(rows,visitor);
+        return expose(rows,visitor,undefined,true);
       },
       async feed(risk,verified,id,visitor,req) {
         const rows=await reports.find({$or:[

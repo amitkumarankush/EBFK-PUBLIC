@@ -7,9 +7,12 @@ const rankResults = document.querySelector('#ranking');
 const rankMore = document.querySelector('#rank-more');
 const rankSummary = document.querySelector('#rank-summary');
 const rankMap = document.querySelector('#rank-map');
+const rankMapDialog = document.querySelector('#rank-map-dialog');
+const rankMapTitle = document.querySelector('#rank-map-title');
 const rankDetails = document.querySelector('#rank-details-heading');
 const rankDetailsContent = document.querySelector('#rank-details-content');
 const rankDetailsEmpty = document.querySelector('#rank-details-empty');
+const rankDetailsLocation = document.querySelector('#rank-details-location');
 const rankDetailsDescription = document.querySelector('#rank-details-description');
 const rankDetailsAssessment = document.querySelector('#rank-details-assessment');
 const rankEvidence = document.querySelector('#rank-evidence');
@@ -24,28 +27,31 @@ const evidenceUrls = [];
 const profileUrls = new Map();
 let savedReports = [];
 let reportLoadFailed = false;
-let showDemo = false;
 let leaderboardRequest = 0;
 let selectedReport;
+let stopPhotoRotation;
 const rankPageSize = 100;
 let rankLimit = rankPageSize;
-let rankArea = 'city';
-let rankCity = 'Patna';
-let rankState = 'Bihar';
-const indianRegions = 'Andhra Pradesh|Arunachal Pradesh|Assam|Bihar|Chhattisgarh|Goa|Gujarat|Haryana|Himachal Pradesh|Jharkhand|Karnataka|Kerala|Madhya Pradesh|Maharashtra|Manipur|Meghalaya|Mizoram|Nagaland|Odisha|Punjab|Rajasthan|Sikkim|Tamil Nadu|Telangana|Tripura|Uttar Pradesh|Uttarakhand|West Bengal|Andaman and Nicobar Islands|Chandigarh|Dadra and Nagar Haveli and Daman and Diu|Delhi|Jammu and Kashmir|Ladakh|Lakshadweep|Puducherry'.split('|');
+let rankArea = 'india';
+let rankCity = '';
+let rankState = '';
 const areaKey = value => String(value ?? '').trim().toLowerCase().replaceAll('&','and').replace(/\s+/g,' ');
 
 function loadRankLocation() {
-  rankCity = 'Patna';
-  rankState = 'Bihar';
-  try {
-    const email = getSignedInAccountEmail();
-    const profile = email ? JSON.parse(localStorage.getItem(accountKey(email))) : null;
-    rankCity = profile?.city?.trim() || rankCity;
-    rankState = profile?.state?.trim() || rankState;
-  } catch {}
-  document.querySelector('[data-rank-area="city"] small').textContent = rankCity;
-  document.querySelector('[data-rank-area="state"] small').textContent = rankState;
+  const profile = window.getCommunityAccount?.();
+  rankCity = profile?.city?.trim() || '';
+  rankState = profile?.state?.trim() || '';
+  if ((rankArea === 'city' && !rankCity) || (rankArea === 'state' && !rankState)) rankArea = 'india';
+  for (const button of rankAreaButtons) {
+    const area = button.dataset.rankArea;
+    const label = button.querySelector('small');
+    if (label) {
+      label.textContent = area === 'city' ? rankCity : rankState;
+      label.hidden = !label.textContent;
+      button.disabled = label.hidden;
+    }
+    button.setAttribute('aria-pressed', String(area === rankArea));
+  }
 }
 
 function summarizeRankRegions(reports, byState) {
@@ -55,7 +61,6 @@ function summarizeRankRegions(reports, byState) {
     if (!groups.has(key)) groups.set(key,{name,total:0,critical:0,high:0,categories:new Map()});
     return groups.get(key);
   };
-  if (byState) indianRegions.forEach(add);
   for (const report of reports) {
     const name = (byState ? report.state : report.city)?.trim();
     if (!name) continue;
@@ -94,37 +99,13 @@ function renderRankRegions(reports) {
   if (!rows.length) list.textContent = 'No city reports yet.';
 }
 
-const demoLocations = [
-  ['Boring Road', 25.6133, 85.1129], ['Ashok Rajpath', 25.6212, 85.1646],
-  ['Kankarbagh', 25.5962, 85.1518], ['Bailey Road', 25.6062, 85.0818],
-  ['Rajendra Nagar', 25.6069, 85.1638], ['Gandhi Maidan', 25.6198, 85.1439],
-  ['Patliputra Colony', 25.6304, 85.1131], ['Anisabad', 25.5921, 85.0926],
-  ['Digha', 25.6511, 85.1039], ['Danapur', 25.6371, 85.0475]
-];
-const demoProblems = [
-  ['Roads', 'Deep potholes along the main road'], ['Waste', 'Uncollected roadside garbage'],
-  ['Water', 'Waterlogging near a crossing'], ['Air pollution', 'Smoke from open waste burning'],
-  ['Streetlights', 'Dark stretch near a pedestrian crossing'], ['Water pollution', 'Discharge into a roadside drain'],
-  ['Noise pollution', 'Persistent late-night construction noise'], ['Roads', 'Damaged pavement near a junction'],
-  ['Air pollution', 'Construction dust affecting nearby homes'], ['Water', 'Blocked stormwater drain']
-];
-const demoReports = demoLocations.flatMap(([location, lat, lon], area) =>
-  demoProblems.map(([category, description], index) => ({
-    location, coordinates: { lat, lon }, category, description, city: 'Patna', state: 'Bihar',
-    risk: riskLevels[4 - ((area * 3 + index) % 4)]
-  }))
-);
-
-function currentReports() {
-  return showDemo ? demoReports : savedReports;
-}
-
 function matchesRankArea(report) {
   if (rankArea === 'india') return true;
   const city = areaKey(report.city);
   const state = areaKey(report.state);
-  const withinState = state ? state === areaKey(rankState) : city === areaKey(rankCity);
-  return withinState && (rankArea === 'state' || city === areaKey(rankCity));
+  if (rankArea === 'state') return Boolean(rankState && state === areaKey(rankState));
+  return Boolean(rankCity && city === areaKey(rankCity) &&
+    (!rankState || !state || state === areaKey(rankState)));
 }
 
 function weightedReportScore(report) {
@@ -137,34 +118,40 @@ function riskScore(report) {
   return Math.max(0, riskLevels.indexOf(report.risk));
 }
 
-function renderMap(report) {
-  rankMap.replaceChildren();
-  if (!report) return;
+function reportPlace(report) {
   const labels = new Map();
   for (const part of [report.location, report.city, report.state]) {
     const label = part?.trim();
     if (label && !labels.has(label.toLowerCase())) labels.set(label.toLowerCase(), label);
   }
-  const place = [...labels.values()].join(', ');
-  const title = document.createElement('p');
-  title.className = 'rank-map-place';
-  title.textContent = place;
-  rankMap.append(title);
+  return [...labels.values()].join(', ');
+}
+
+function openRankMap(report) {
+  if (!report || rankMapDialog.open) return;
+  const place = reportPlace(report);
 
   const link = document.createElement('a');
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
   const query = report.coordinates ? `${report.coordinates.lat},${report.coordinates.lon}` : place;
+  if (!query) return;
+  rankMapDialog.dataset.reportId = String(report.id);
+  rankMapTitle.textContent = place || 'Reported location';
   const base = 'https://www.google.com/maps';
   const map = document.createElement('iframe');
-  map.title = `Google Maps location for ${place}`;
+  map.title = 'Google Maps for ' + rankMapTitle.textContent;
   map.src = `${base}?${new URLSearchParams({ q: query, z: '15', output: 'embed' })}`;
   map.loading = 'lazy';
   map.allowFullscreen = true;
   link.href = `${base}/search/?${new URLSearchParams({ api: '1', query })}`;
   link.textContent = 'Open in Google Maps ↗';
-  rankMap.append(map, link);
+  rankMap.replaceChildren(map, link);
+  rankMapDialog.showModal();
 }
+
+rankDetailsLocation.addEventListener('click', () => openRankMap(selectedReport));
+rankMapDialog.addEventListener('close', () => rankMap.replaceChildren());
 
 function reportEvidence(report) {
   const uploads = Array.isArray(report.evidence) ? report.evidence : [];
@@ -174,7 +161,7 @@ function reportEvidence(report) {
 }
 
 function reporterBadge(report) {
-  const name = report.reporter?.name || (showDemo ? 'Patna demo' : 'Community reporter');
+  const name = report.reporter?.name || 'Community reporter';
   const profile = document.createElement('span');
   profile.className = 'rank-reporter';
   const avatar = document.createElement('span');
@@ -182,31 +169,101 @@ function reporterBadge(report) {
   avatar.setAttribute('aria-hidden', 'true');
   avatar.textContent = Array.from(name)[0].toUpperCase();
   const photo = report.reporter?.photo;
+  let photoUrl = typeof photo === 'string' && photo.startsWith('https://') ? photo : '';
   if (photo instanceof Blob && ['image/jpeg', 'image/png', 'image/webp'].includes(photo.type)) {
     if (!profileUrls.has(photo)) profileUrls.set(photo, URL.createObjectURL(photo));
+    photoUrl = profileUrls.get(photo);
+  }
+  if (photoUrl) {
     const image = document.createElement('img');
     image.alt = '';
     image.loading = 'lazy';
     image.addEventListener('error', () => image.remove(), { once: true });
-    image.src = profileUrls.get(photo);
+    image.referrerPolicy = 'no-referrer';
+    image.src = photoUrl;
     avatar.append(image);
   }
   profile.append(avatar, name);
   return profile;
 }
 
+function createRankPhotoSlider(photos) {
+  const slider = document.createElement('div');
+  slider.className = 'rank-photo-slider';
+  slider.setAttribute('role', 'region');
+  slider.setAttribute('aria-label', 'Report photos');
+  slider.innerHTML = `<div class="rank-photo-stage"></div>
+    <div class="rank-photo-controls">
+      <button type="button" aria-label="Previous photo">‹</button>
+      <span></span>
+      <button type="button" aria-label="Next photo">›</button>
+      <button type="button">Pause</button>
+    </div>`;
+  const stage = slider.querySelector('.rank-photo-stage');
+  const count = slider.querySelector('.rank-photo-controls span');
+  const [previous, next, toggle] = slider.querySelectorAll('button');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let current = 0;
+  let paused = reducedMotion.matches;
+  let hovered = false;
+  let touchStart;
+
+  function move(step) {
+    current = (current + step + photos.length) % photos.length;
+    photos.forEach((photo, index) => {
+      const offset = (index - current + photos.length) % photos.length;
+      photo.dataset.position = offset === 0 ? 'active' : offset === 1 ? 'next' : offset === photos.length - 1 ? 'previous' : 'off';
+      photo.setAttribute('aria-hidden', String(offset !== 0));
+    });
+    count.textContent = (current + 1) + ' / ' + photos.length;
+  }
+
+  function updateToggle() {
+    toggle.textContent = paused ? 'Play' : 'Pause';
+    toggle.setAttribute('aria-label', paused ? 'Play photo slideshow' : 'Pause photo slideshow');
+  }
+
+  stage.append(...photos);
+  move(0);
+  updateToggle();
+  previous.addEventListener('click', () => move(-1));
+  next.addEventListener('click', () => move(1));
+  toggle.addEventListener('click', () => { paused = !paused; updateToggle(); });
+  slider.addEventListener('pointerenter', event => { hovered = event.pointerType === 'mouse'; });
+  slider.addEventListener('pointerleave', () => { hovered = false; });
+  stage.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'touch') touchStart = event.clientX;
+  });
+  stage.addEventListener('pointercancel', () => { touchStart = undefined; });
+  stage.addEventListener('pointerup', event => {
+    if (touchStart === undefined) return;
+    const distance = event.clientX - touchStart;
+    touchStart = undefined;
+    if (Math.abs(distance) > 35) move(distance < 0 ? 1 : -1);
+  });
+  const timer = setInterval(() => {
+    if (!paused && !hovered && !document.hidden && !rankMapDialog.open && !slider.contains(document.activeElement)) move(1);
+  }, 4000);
+  stopPhotoRotation = () => clearInterval(timer);
+  return slider;
+}
+
 function showProblemDetails(report) {
+  stopPhotoRotation?.();
+  stopPhotoRotation = undefined;
+  if (rankMapDialog.open && rankMapDialog.dataset.reportId !== String(report?.id)) rankMapDialog.close();
   rankEvidence.replaceChildren();
   rankReporter.replaceChildren();
   evidenceUrls.splice(0).forEach(url => URL.revokeObjectURL(url));
   rankDetailsContent.hidden = !report;
   rankDetailsEmpty.hidden = !!report;
+  rankDetailsLocation.textContent = report ? reportPlace(report) || (report.coordinates ? 'View reported location' : '') : '';
+  rankDetailsLocation.hidden = !rankDetailsLocation.textContent;
   rankDetails.textContent = report?.title || report?.description || report?.category || 'Problem details';
   rankDetailsDescription.textContent = report?.title ? report.description || '' : '';
   const reason = report?.riskAssessment?.reason;
   rankDetailsAssessment.hidden = !reason;
   rankDetailsAssessment.textContent = reason ? 'AI assessment: ' + reason : '';
-  renderMap(report);
   if (!report) return;
   rankReporter.append(reporterBadge(report));
 
@@ -217,9 +274,10 @@ function showProblemDetails(report) {
   }
   const gallery = document.createElement('div');
   gallery.className = 'rank-gallery';
+  const photos = [];
   files.forEach((file, index) => {
     const url = file instanceof Blob ? URL.createObjectURL(file) : file.url;
-    evidenceUrls.push(url);
+    if (file instanceof Blob) evidenceUrls.push(url);
     const isImage = file.type.startsWith('image/');
     const media = document.createElement(isImage ? 'img' : 'video');
     const label = `${isImage ? 'Photo' : 'Video'} ${index + 1} for ${rankDetails.textContent}`;
@@ -230,9 +288,12 @@ function showProblemDetails(report) {
       media.setAttribute('aria-label', label);
     }
     media.src = url;
-    gallery.append(media);
+    if (isImage) photos.push(media);
+    else gallery.append(media);
   });
-  rankEvidence.append(gallery);
+  if (photos.length > 1) rankEvidence.append(createRankPhotoSlider(photos));
+  else if (photos.length) gallery.prepend(photos[0]);
+  if (gallery.childElementCount) rankEvidence.append(gallery);
 }
 
 function closeRiskLeaderboard() {
@@ -246,8 +307,8 @@ function closeRiskLeaderboard() {
 
 function renderLeaderboard() {
   const category = rankCategory.value;
-  const areaReports = currentReports().filter(matchesRankArea);
-  rankTopicsArea.textContent = `(${{ city: 'My City', state: 'My State', india: 'India' }[rankArea]})`;
+  const areaReports = savedReports.filter(matchesRankArea);
+  rankTopicsArea.textContent = `(${{ city: 'My City', state: 'My State', india: 'All Reports' }[rankArea]})`;
   for (const { categories, count } of rankTopics) {
     const total = areaReports.filter(report => categories.includes(report.category) ||
       categories.includes(report.categoryDetail)).length;
@@ -262,8 +323,7 @@ function renderLeaderboard() {
   const top = reports.slice(0, rankLimit);
   rankMore.hidden = top.length === reports.length;
   const showing = `Showing ${top.length} of ${reports.length} open reports in this area.`;
-  if (showDemo) rankDescription.textContent = `Illustrative Patna reports with approximate map pins. ${showing}`;
-  else if (reportLoadFailed) rankDescription.textContent = 'Saved reports could not be loaded. Reopen the leaderboard to retry.';
+  if (reportLoadFailed) rankDescription.textContent = 'Reports could not be loaded. Reopen the leaderboard to retry.';
   else rankDescription.textContent = `Reported issues and their risk levels. ${showing}`;
 
   rankSummary.replaceChildren(...[
@@ -279,8 +339,7 @@ function renderLeaderboard() {
     return card;
   }));
 
-  const nextSelection = top.find(report => selectedReport && report.id === selectedReport.id)
-    ?? (showDemo ? top[0] : undefined);
+  const nextSelection = top.find(report => selectedReport && report.id === selectedReport.id);
   if (JSON.stringify(nextSelection) !== JSON.stringify(selectedReport)) showProblemDetails(nextSelection);
   selectedReport = nextSelection;
   if (!top.length) {
@@ -301,11 +360,8 @@ function renderLeaderboard() {
     const problem = document.createElement('strong');
     problem.textContent = report.title || report.description || report.category;
     const detail = document.createElement('small');
-    const location = report.location?.trim();
-    const city = report.city?.trim();
-    const distinctCity = location?.toLowerCase() === city?.toLowerCase() ? '' : city;
-    detail.textContent = [location, distinctCity, report.category].filter(Boolean).join(' · ');
-    info.append(problem, detail, reporterBadge(report));
+    detail.textContent = reportPlace(report) || 'Location unavailable';
+    info.append(reporterBadge(report), detail, problem);
     const risk = document.createElement('span');
     risk.className = 'rank-risk';
     risk.dataset.level = riskScore(report);
@@ -363,13 +419,12 @@ async function openRiskLeaderboard(loadReports) {
   if (reports === null && savedReports.length) return;
   savedReports = reports ?? [];
   reportLoadFailed = reports === null;
-  showDemo = !sharedReportsEnabled && !reportLoadFailed && savedReports.length === 0;
   renderLeaderboard();
 }
 
 function loadLeaderboard() {
   return openRiskLeaderboard(async () => {
-    const reports = await (sharedReportsEnabled ? loadSharedReports() : useReports('readonly', store => store.getAll()));
+    const reports = await loadSharedReports();
     return reports.filter(report => report.visibility !== 'private' && report.status !== 'resolved');
   });
 }

@@ -56,9 +56,9 @@
       <div class="rank-toolbar">
         <div class="rank-areas" role="group" aria-labelledby="rank-area-label">
           <span id="rank-area-label">Select Area:</span>
-          <button type="button" data-rank-area="city" aria-pressed="true"><i data-icon="location"></i><span><strong>My City</strong><small>Patna</small></span></button>
-          <button type="button" data-rank-area="state" aria-pressed="false"><i data-icon="region"></i><span><strong>My State</strong><small>Bihar</small></span></button>
-          <button type="button" data-rank-area="india" aria-pressed="false"><i data-icon="india"></i><span><strong>India</strong><small>All States</small></span></button>
+          <button type="button" data-rank-area="city" aria-pressed="false" disabled><i data-icon="location"></i><span><strong>My City</strong><small hidden></small></span></button>
+          <button type="button" data-rank-area="state" aria-pressed="false" disabled><i data-icon="region"></i><span><strong>My State</strong><small hidden></small></span></button>
+          <button type="button" data-rank-area="india" aria-pressed="true"><i data-icon="india"></i><span><strong>All Reports</strong></span></button>
         </div>
         <div class="rank-category-pill">
           <label for="rank-category">Category:</label>
@@ -91,13 +91,13 @@
         </section>
         <div class="rank-side">
           <section class="rank-panel" id="rank-details" aria-labelledby="rank-details-heading">
+            <div id="rank-reporter"></div>
+            <button type="button" id="rank-details-location" class="rank-map-place" aria-haspopup="dialog" hidden></button>
             <h2 id="rank-details-heading" tabindex="-1">Problem details</h2>
             <p id="rank-details-empty">Select a problem to see its location and uploaded media.</p>
             <div id="rank-details-content" hidden>
-              <div id="rank-reporter"></div>
               <p id="rank-details-description"></p>
               <p id="rank-details-assessment" hidden></p>
-              <div id="rank-map"></div>
               <h3>Uploaded photos and videos</h3>
               <div id="rank-evidence"></div>
             </div>
@@ -106,9 +106,14 @@
       </div>
     </div>
   </main>
+  <dialog id="rank-map-dialog" aria-labelledby="rank-map-title">
+    <button class="close" type="button" data-close aria-label="Close map">×</button>
+    <h2 id="rank-map-title"></h2>
+    <div id="rank-map"></div>
+  </dialog>
   <footer class="rank-footer">
     <section class="rank-panel rank-topics" aria-labelledby="rank-topics-title">
-      <h2 id="rank-topics-title"><span aria-hidden="true">#</span> Popular Report Topics <small id="rank-topics-area">(My City)</small></h2>
+      <h2 id="rank-topics-title"><span aria-hidden="true">#</span> Popular Report Topics <small id="rank-topics-area">(All Reports)</small></h2>
       <ul class="rank-topic-grid">
         <li data-topic="Roads"><i data-icon="road"></i><strong>Road</strong><span class="rank-topic-count">—</span></li>
         <li data-topic="Waste"><i data-icon="trash"></i><strong>Waste</strong><span class="rank-topic-count">—</span></li>
