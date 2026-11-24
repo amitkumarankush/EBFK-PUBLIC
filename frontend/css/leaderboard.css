@@ -287,13 +287,19 @@ body.leaderboard-active {
   backdrop-filter: blur(6px);
 }
 #rank-details-dialog .close {
-  color: #f1ffe9;
-  background: #163a24;
-  border: 1px solid #3c7849;
+  color: #bed2c0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  transition: color .2s;
 }
 #rank-details-dialog .close:hover {
   color: #aef653;
-  border-color: #aef653;
+}
+#rank-details-dialog .close:focus-visible {
+  outline: 2px solid #aef653;
+  outline-offset: 2px;
+  border-radius: .35rem;
 }
 .rank-dialog-top {
   display: flex;
