@@ -1,5 +1,4 @@
 #report-page [hidden] { display: none; }
-.report-embedded > .site-header { display: none; }
 #report-page {
   width: min(calc(100% - clamp(1rem, 3vw, 2.5rem)), 1360px);
   max-width: 1360px;

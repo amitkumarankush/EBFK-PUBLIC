@@ -107,12 +107,14 @@ export function getReportStore() {
         return expose(rows,visitor,undefined,true);
       },
       async feed(risk,verified,id,visitor,req) {
-        const rows=await reports.find({...visibleReport,$or:[
+        const pageSize=3;
+        const after=id ? {$or:[
           {riskLevel:{$lt:risk}},{riskLevel:risk,verified:{$lt:verified}},
           {riskLevel:risk,verified,_id:{$lt:id}}
-        ]}).sort({riskLevel:-1,verified:-1,_id:-1}).limit(7).toArray();
-        const page=rows.slice(0,6), last=page.at(-1);
-        return {items:await expose(page,visitor,req),next:rows.length>6 ? [last.riskLevel,last.verified,last._id].join(':') : null};
+        ]} : {};
+        const rows=await reports.find({...visibleReport,...after}).sort({riskLevel:-1,verified:-1,_id:-1}).limit(pageSize+1).toArray();
+        const page=rows.slice(0,pageSize), last=page.at(-1);
+        return {items:await expose(page,visitor,req),next:rows.length>pageSize ? [last.riskLevel,last.verified,last._id].join(':') : null};
       },
       async topics(city,state,visitor) {
         const rows=await reports.find({...visibleReport,cityKey:key(city),stateKey:key(state)})

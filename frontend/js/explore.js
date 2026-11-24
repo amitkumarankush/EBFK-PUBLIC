@@ -30,14 +30,17 @@ function setExploreLocationOptions(select, values, allLabel) {
 }
 
 function filterExploreLocations() {
-  const state = exploreState.value;
-  const city = exploreCity.value;
   let visible = 0;
   for (const post of exploreLocationPosts()) {
-    post.hidden = Boolean((state && post.dataset.state !== state) || (city && post.dataset.city !== city));
+    post.hidden = !matchesExploreLocation(post);
     if (!post.hidden) visible++;
   }
-  exploreLocationEmpty.hidden = visible > 0 || (!state && !city);
+  exploreLocationEmpty.hidden = visible > 0 || (!exploreState.value && !exploreCity.value);
+}
+
+function matchesExploreLocation(post) {
+  return (!exploreState.value || post.dataset.state === exploreState.value) &&
+    (!exploreCity.value || post.dataset.city === exploreCity.value);
 }
 
 function updateExploreCities() {
@@ -387,30 +390,31 @@ if (sharedReportsEnabled) {
     busy = more.disabled = true;
     try {
       const path = '/api/feed' + (append ? '?before=' + encodeURIComponent(cursor) : '');
-      const response = await fetch(path);
+      const response = await fetch(path, {credentials:'include'});
       if (!response.ok) throw new Error('Feed unavailable');
       const {items,next} = await response.json();
-      if (!append && items.length) {
-        for (const record of items.slice().reverse()) {
-          if (removedReports.has(record.id)) continue;
-          const existing = displayed.get(record.id);
-          if (existing && existing.version === JSON.stringify(record)) continue;
-          const card = makeLiveCard(record);
-          if (existing) existing.card.replaceWith(card);
-          else liveFeed.prepend(card);
-          displayed.set(record.id,{card,version:JSON.stringify(record)});
-        }
-        if (!hasLoadedMore) cursor = next;
-      } else if (append) {
-        hasLoadedMore = true;
-        for (const record of items) {
-          if (displayed.has(record.id) || removedReports.has(record.id)) continue;
-          const card = makeLiveCard(record);
-          displayed.set(record.id,{card,version:JSON.stringify(record)});
-          liveFeed.append(card);
-        }
-        cursor = next;
+      const firstPage = !displayed.size;
+      let rendered = false;
+      for (const record of items) {
+        const version = JSON.stringify(record);
+        const existing = displayed.get(record.id);
+        if (removedReports.has(record.id) || (existing && (append || existing.version === version))) continue;
+        if (rendered && (append || firstPage)) await new Promise(resolve => setTimeout(resolve, 24));
+        const latest = displayed.get(record.id);
+        if (removedReports.has(record.id) || (latest && latest !== existing)) continue;
+        const card = makeLiveCard(record);
+        card.hidden = !matchesExploreLocation(card);
+        if (latest) latest.card.replaceWith(card);
+        else liveFeed.append(card);
+        displayed.set(record.id,{card,version});
+        liveFeed.hidden = false;
+        status.textContent = '';
+        rendered = true;
       }
+      if (append) {
+        hasLoadedMore = true;
+        cursor = next;
+      } else if (!hasLoadedMore) cursor = next;
       liveFeed.hidden = !displayed.size;
       const ordered = [...liveFeed.children].sort((a,b) =>
         Number(b.dataset.risk) - Number(a.dataset.risk) ||

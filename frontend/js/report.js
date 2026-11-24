@@ -1,6 +1,5 @@
 const reportForm = document.querySelector('#report-form');
 const embeddedReport = window.parent !== window && new URLSearchParams(location.search).get('embed') === 'explore';
-if (embeddedReport) document.body.classList.add('report-embedded');
 const reportFields = reportForm.elements;
 const reportStatus = document.querySelector('#report-status');
 const reportSubmit = reportForm.querySelector('[type="submit"]');

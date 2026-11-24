@@ -54,64 +54,68 @@ window.renderIcons = function(root = document) {
 renderIcons();
 
 const header = document.querySelector('.site-header');
-const navToggle = header.querySelector('.nav-toggle');
-const headerMenu = header.querySelector('.header-menu');
-const mainNav = document.querySelector('#main-nav');
-const navScroll = mainNav.parentElement;
-const navArrows = headerMenu.querySelectorAll('[data-scroll]');
+if (header) initializeNavigation(header);
 
-function updateNavArrows() {
-  const left = mainNav.scrollLeft;
-  const overflow = mainNav.scrollWidth - mainNav.clientWidth;
-  navScroll.classList.toggle('has-overflow', overflow > 1);
-  navArrows[0].setAttribute('aria-disabled', String(left <= 1));
-  navArrows[1].setAttribute('aria-disabled', String(overflow - left <= 1));
-}
+function initializeNavigation(header) {
+  const navToggle = header.querySelector('.nav-toggle');
+  const headerMenu = header.querySelector('.header-menu');
+  const mainNav = document.querySelector('#main-nav');
+  const navScroll = mainNav.parentElement;
+  const navArrows = headerMenu.querySelectorAll('[data-scroll]');
 
-for (const arrow of navArrows) {
-  arrow.addEventListener('click', () => {
-    if (arrow.getAttribute('aria-disabled') === 'true') return;
-    mainNav.scrollBy({
-      left: Number(arrow.dataset.scroll) * Math.max(120, mainNav.clientWidth * .75),
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+  function updateNavArrows() {
+    const left = mainNav.scrollLeft;
+    const overflow = mainNav.scrollWidth - mainNav.clientWidth;
+    navScroll.classList.toggle('has-overflow', overflow > 1);
+    navArrows[0].setAttribute('aria-disabled', String(left <= 1));
+    navArrows[1].setAttribute('aria-disabled', String(overflow - left <= 1));
+  }
+
+  for (const arrow of navArrows) {
+    arrow.addEventListener('click', () => {
+      if (arrow.getAttribute('aria-disabled') === 'true') return;
+      mainNav.scrollBy({
+        left: Number(arrow.dataset.scroll) * Math.max(120, mainNav.clientWidth * .75),
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+      });
     });
+  }
+  mainNav.addEventListener('scroll', updateNavArrows, { passive: true });
+  new ResizeObserver(updateNavArrows).observe(mainNav);
+  updateNavArrows();
+
+  navToggle.addEventListener('click', () => {
+    const expanded = navToggle.getAttribute('aria-expanded') === 'true';
+    navToggle.setAttribute('aria-expanded', String(!expanded));
+  });
+
+  function closeHeaderMenu(restoreFocus = false) {
+    if (navToggle.getAttribute('aria-expanded') !== 'true') return;
+    navToggle.setAttribute('aria-expanded', 'false');
+    if (restoreFocus && navToggle.getClientRects().length) navToggle.focus();
+  }
+
+  header.addEventListener('keydown', event => {
+    if (event.key === 'Escape') closeHeaderMenu(true);
+  });
+
+  window.addEventListener('hashchange', updateCurrentLink);
+  updateCurrentLink();
+
+  function updateCurrentLink() {
+    const links = [...headerMenu.querySelectorAll('nav a')];
+    const page = location.pathname.split('/').pop() || 'index.html';
+    const hash = location.hash || (page === 'index.html' ? '#home' : '');
+    const current = links.findLast(link => {
+      const target = new URL(link.href);
+      return target.pathname.split('/').pop() === page && target.hash === hash;
+    });
+    for (const link of links) link.removeAttribute('aria-current');
+    current?.setAttribute('aria-current', 'page');
+  }
+
+  document.addEventListener('click', event => {
+    if (headerMenu.contains(event.target) && event.target.closest('nav a, nav button')) closeHeaderMenu(true);
+    if (!header.contains(event.target)) closeHeaderMenu();
   });
 }
-mainNav.addEventListener('scroll', updateNavArrows, { passive: true });
-new ResizeObserver(updateNavArrows).observe(mainNav);
-updateNavArrows();
-
-navToggle.addEventListener('click', () => {
-  const expanded = navToggle.getAttribute('aria-expanded') === 'true';
-  navToggle.setAttribute('aria-expanded', String(!expanded));
-});
-
-function closeHeaderMenu(restoreFocus = false) {
-  if (navToggle.getAttribute('aria-expanded') !== 'true') return;
-  navToggle.setAttribute('aria-expanded', 'false');
-  if (restoreFocus && navToggle.getClientRects().length) navToggle.focus();
-}
-
-header.addEventListener('keydown', event => {
-  if (event.key === 'Escape') closeHeaderMenu(true);
-});
-
-window.addEventListener('hashchange', updateCurrentLink);
-updateCurrentLink();
-
-function updateCurrentLink() {
-  const links = [...headerMenu.querySelectorAll('nav a')];
-  const page = location.pathname.split('/').pop() || 'index.html';
-  const hash = location.hash || (page === 'index.html' ? '#home' : '');
-  const current = links.findLast(link => {
-    const target = new URL(link.href);
-    return target.pathname.split('/').pop() === page && target.hash === hash;
-  });
-  for (const link of links) link.removeAttribute('aria-current');
-  current?.setAttribute('aria-current', 'page');
-}
-
-document.addEventListener('click', event => {
-  if (headerMenu.contains(event.target) && event.target.closest('nav a, nav button')) closeHeaderMenu(true);
-  if (!header.contains(event.target)) closeHeaderMenu();
-});
