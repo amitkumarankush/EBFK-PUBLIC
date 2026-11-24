@@ -1250,6 +1250,9 @@
   margin-top: .45rem;
   padding-left: .85rem;
 }
+.reply-form[hidden] {
+  display: none !important;
+}
 
 .reply-form input {
   flex: 1;

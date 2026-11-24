@@ -1633,13 +1633,11 @@
       const replyBtn = event.target.closest('[data-reply-to]');
       if (replyBtn) {
         const commentId = replyBtn.dataset.replyTo;
-        const commentItem = document.getElementById(commentId);
-        if (commentItem) {
-          const form = commentItem.querySelector('.reply-form');
-          if (form) {
-            form.hidden = !form.hidden;
-            if (!form.hidden) form.querySelector('input')?.focus();
-          }
+        const commentItem = replyBtn.closest('.comment-item') || document.getElementById(commentId);
+        const form = replyBtn.parentElement?.querySelector('.reply-form') || commentItem?.querySelector('.reply-form');
+        if (form) {
+          form.hidden = !form.hidden;
+          if (!form.hidden) form.querySelector('input')?.focus();
         }
         return;
       }
