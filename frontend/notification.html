@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Notifications | EBFK-PUBLIC</title>
+  <meta name="description" content="View community updates, resolution verification requests, and notifications.">
+  <link rel="icon" type="image/png" href="assets/images/favicon.png">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/account.css">
+  <link rel="stylesheet" href="css/notification.css">
+  <script src="js/navigation.js" defer></script>
+  <script src="js/account.js" defer></script>
+  <script src="js/notification.js" defer></script>
+</head>
+<body class="notification-view">
+  <!-- Standard Site Header Navigation -->
+  <header class="site-header" id="home">
+    <a class="brand" href="index.html#home" aria-label="EBFK-PUBLIC home">
+      <img src="assets/images/logo.webp" alt="EBFK-PUBLIC Logo">
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="header-menu">
+      <i data-icon="menu"></i> Menu
+    </button>
+    <div class="header-menu" id="header-menu">
+      <div class="nav-scroll">
+        <button class="nav-arrow" type="button" data-scroll="-1" aria-label="Scroll navigation left" aria-controls="main-nav"><i data-icon="left"></i></button>
+        <nav id="main-nav" aria-label="Main navigation">
+          <a href="index.html#home"><i data-icon="home"></i> Home</a>
+          <a href="explore.html"><i data-icon="layers"></i> City Problem</a>
+          <a href="leaderboard.html"><i data-icon="trophy"></i> Leaderboard</a>
+          <a href="opinion.html"><i data-icon="opinion"></i> Opinion</a>
+          <a href="resolve.html"><i data-icon="check-circle"></i> Resolved</a>
+        </nav>
+        <button class="nav-arrow" type="button" data-scroll="1" aria-label="Scroll navigation right" aria-controls="main-nav"><i data-icon="right"></i></button>
+      </div>
+    </div>
+    <div class="header-account">
+      <div class="header-account-buttons">
+        <button class="pill bright" type="button" data-account-view="signup" aria-haspopup="dialog">Sign Up</button>
+      </div>
+      <a href="notification.html" class="notification-button is-active" aria-label="Notifications" title="Notifications" aria-current="page">
+        <i data-icon="bell"></i>
+        <span class="notification-badge" id="header-notification-badge" hidden></span>
+      </a>
+      <button class="profile-button" type="button" aria-label="Your profile" aria-haspopup="dialog" hidden><i data-icon="user"></i></button>
+    </div>
+  </header>
+
+  <!-- Notification Page Content -->
+  <main class="notification-page" aria-labelledby="notification-page-title">
+    <header class="notification-header">
+      <div>
+        <h1 id="notification-page-title"><i data-icon="bell"></i> Notifications</h1>
+        <p>Review updates, track confirmed issues, and verify marked resolutions.</p>
+      </div>
+      <div>
+        <button type="button" class="pill outline" id="refresh-notifications-btn">
+          <i data-icon="refresh"></i> Refresh
+        </button>
+      </div>
+    </header>
+
+    <!-- Filter Bar -->
+    <div class="notif-filter-bar" role="tablist" aria-label="Filter notifications">
+      <button type="button" class="notif-filter-btn is-active" data-filter="all" role="tab" aria-selected="true">
+        All Notifications
+      </button>
+      <button type="button" class="notif-filter-btn" data-filter="action-required" role="tab" aria-selected="false">
+        Action Required <span id="pending-filter-count" class="pill-count" hidden>0</span>
+      </button>
+    </div>
+
+    <!-- Status message -->
+    <p id="notification-feed-status" class="form-status" role="status"></p>
+
+    <!-- Notifications List -->
+    <section class="notification-feed" id="notification-feed-list" aria-live="polite">
+      <!-- Injected via notification.js -->
+    </section>
+  </main>
+
+  <!-- Dispute Modal Dialog -->
+  <dialog class="auth-dialog dispute-dialog" id="dispute-dialog" aria-labelledby="dispute-dialog-title">
+    <div class="dispute-box">
+      <div class="dispute-header">
+        <h2 id="dispute-dialog-title">Dispute Issue Resolution</h2>
+        <button class="close" type="button" data-close-dispute aria-label="Close">×</button>
+      </div>
+
+      <form id="dispute-form" class="dispute-form">
+        <p style="margin:0 0 1rem; color:#fca5a5; font-size:.92rem; line-height:1.45;">
+          You are flagging that this problem was <strong>NOT</strong> actually resolved. Please provide proof and a brief description for municipal audit.
+        </p>
+
+        <!-- Proof Photo Upload -->
+        <label class="edit-field-label" style="margin-bottom:.5rem;">
+          <strong>Proof Photo * (Proof that problem still exists)</strong>
+        </label>
+        <div class="dispute-upload-box" id="dispute-upload-box">
+          <input type="file" id="dispute-photo-file" accept="image/png,image/jpeg,image/webp" class="visually-hidden" required>
+          <div id="dispute-upload-prompt">
+            <i data-icon="camera" style="width:24px;height:24px;margin-bottom:.35rem;display:inline-block;"></i>
+            <p style="margin:0;font-size:.9rem;font-weight:700;">Click to upload proof photo</p>
+            <span style="font-size:.78rem;color:#fca5a5;">PNG, JPG, or WebP</span>
+          </div>
+          <div class="dispute-preview-wrap" id="dispute-preview-wrap" hidden>
+            <img id="dispute-preview-img" alt="Dispute proof preview">
+          </div>
+        </div>
+
+        <!-- Remarks -->
+        <label for="dispute-remarks" class="edit-field-label">
+          <strong>Reason / Remarks *</strong>
+        </label>
+        <textarea id="dispute-remarks" name="remarks" class="dispute-textarea" rows="3" placeholder="Explain what is still broken, incomplete, or falsely reported..." required maxlength="500"></textarea>
+
+        <p id="dispute-status" class="form-status" role="status"></p>
+
+        <div class="dispute-actions">
+          <button type="submit" class="pill bright" id="dispute-submit-btn" style="background:#ef4444;border-color:#f87171;color:#fff;">
+            Submit Dispute &amp; Proof
+          </button>
+          <button type="button" class="pill outline" data-close-dispute>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+</body>
+</html>

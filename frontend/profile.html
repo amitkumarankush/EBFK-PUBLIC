@@ -42,6 +42,10 @@
       <div class="header-account-buttons">
         <button class="pill bright" type="button" data-account-view="signup" aria-haspopup="dialog">Sign Up</button>
       </div>
+      <a href="notification.html" class="notification-button" aria-label="Notifications" title="Notifications" hidden>
+        <i data-icon="bell"></i>
+        <span class="notification-badge" id="header-notification-badge" hidden></span>
+      </a>
       <button class="profile-button" type="button" aria-label="Your profile" aria-haspopup="dialog" hidden><i data-icon="user"></i></button>
     </div>
   </header>
@@ -65,8 +69,8 @@
           </div>
         </div>
         <div style="display:flex;gap:.65rem;flex-wrap:wrap;align-items:center;">
-          <button type="button" class="pill outline profile-edit-btn" id="profile-edit-location-btn">
-            <i data-icon="edit"></i> Edit Profile / Location
+          <button type="button" class="pill outline profile-edit-btn" id="profile-edit-btn">
+            <i data-icon="edit"></i> Edit Profile
           </button>
           <button type="button" class="pill outline" id="profile-sign-out-btn" style="color:#ffb7ae;">
             Sign Out
@@ -129,5 +133,60 @@
       </div>
     </section>
   </main>
+
+  <!-- Edit Profile Modal Dialog (Theme Matching) -->
+  <dialog class="auth-dialog edit-profile-dialog" id="edit-profile-dialog" aria-labelledby="edit-profile-title">
+    <div class="edit-profile-card">
+      <div class="edit-profile-header">
+        <h2 id="edit-profile-title"><i data-icon="edit"></i> Edit Profile</h2>
+        <button class="close" type="button" data-close-edit aria-label="Close">×</button>
+      </div>
+
+      <form id="edit-profile-form" class="edit-profile-form">
+        <!-- Profile Picture Preview & Change -->
+        <div class="edit-avatar-group">
+          <div class="edit-avatar-preview">
+            <img id="edit-avatar-img" alt="Profile avatar preview" hidden referrerpolicy="no-referrer">
+            <div id="edit-avatar-placeholder" class="profile-avatar-placeholder">C</div>
+          </div>
+          <div class="edit-avatar-meta">
+            <label class="pill outline edit-photo-btn" for="edit-photo-input">
+              <i data-icon="camera"></i> Change Photo
+              <input type="file" id="edit-photo-input" accept="image/png,image/jpeg,image/webp" class="visually-hidden">
+            </label>
+            <span class="edit-photo-hint">Recommended: Square PNG, JPG or WebP</span>
+          </div>
+        </div>
+
+        <div class="edit-inputs-list">
+          <label class="edit-field-label">
+            <span>Full Name</span>
+            <input type="text" id="edit-input-name" name="name" class="edit-text-input" placeholder="Your full name" required maxlength="80">
+          </label>
+
+          <label class="edit-field-label">
+            <span>City</span>
+            <input type="text" id="edit-input-city" name="city" class="edit-text-input" placeholder="e.g. Patna" required maxlength="80">
+          </label>
+
+          <label class="edit-field-label">
+            <span>State</span>
+            <input type="text" id="edit-input-state" name="state" class="edit-text-input" placeholder="e.g. Bihar" required maxlength="80">
+          </label>
+        </div>
+
+        <p id="edit-profile-status" class="form-status" role="status"></p>
+
+        <div class="edit-profile-actions">
+          <button type="submit" class="pill bright" id="edit-profile-save-btn">
+            Save Changes
+          </button>
+          <button type="button" class="pill outline" data-close-edit>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </div>
+  </dialog>
 </body>
 </html>

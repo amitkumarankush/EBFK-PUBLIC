@@ -4,7 +4,17 @@
   const profileLocationEl = document.querySelector('#profile-user-location');
   const profileAvatarEl = document.querySelector('#profile-avatar-img');
   const profileAvatarPlaceholder = document.querySelector('#profile-avatar-placeholder');
-  const editLocationBtn = document.querySelector('#profile-edit-location-btn');
+  const editProfileBtn = document.querySelector('#profile-edit-btn');
+  const editProfileDialog = document.querySelector('#edit-profile-dialog');
+  const editProfileForm = document.querySelector('#edit-profile-form');
+  const editPhotoInput = document.querySelector('#edit-photo-input');
+  const editAvatarImg = document.querySelector('#edit-avatar-img');
+  const editAvatarPlaceholder = document.querySelector('#edit-avatar-placeholder');
+  const editInputName = document.querySelector('#edit-input-name');
+  const editInputCity = document.querySelector('#edit-input-city');
+  const editInputState = document.querySelector('#edit-input-state');
+  const editProfileStatus = document.querySelector('#edit-profile-status');
+  let pendingPhotoData = null;
 
   const statReportsEl = document.querySelector('#stat-reports-count');
   const statOpinionsEl = document.querySelector('#stat-opinions-count');
@@ -52,17 +62,154 @@
     });
   });
 
-  // Edit Profile / Location button
-  if (editLocationBtn) {
-    editLocationBtn.addEventListener('click', () => {
-      const newCity = prompt('Enter your City:', activeUserData?.city || 'Patna');
-      if (newCity) {
-        const newState = prompt('Enter your State:', activeUserData?.state || 'Bihar');
-        if (newState) {
-          updateUserLocation(newCity, newState);
+  // Edit Profile Modal Wiring
+  if (editProfileBtn && editProfileDialog) {
+    editProfileBtn.addEventListener('click', () => {
+      pendingPhotoData = null;
+      if (editInputName) editInputName.value = activeUserData?.name || '';
+      if (editInputCity) editInputCity.value = activeUserData?.city || '';
+      if (editInputState) editInputState.value = activeUserData?.state || '';
+      if (editProfileStatus) editProfileStatus.textContent = '';
+
+      const photo = activeUserData?.photo;
+      if (photo && editAvatarImg) {
+        editAvatarImg.src = photo;
+        editAvatarImg.hidden = false;
+        if (editAvatarPlaceholder) editAvatarPlaceholder.hidden = true;
+      } else {
+        if (editAvatarImg) { editAvatarImg.hidden = true; editAvatarImg.removeAttribute('src'); }
+        if (editAvatarPlaceholder) {
+          editAvatarPlaceholder.hidden = false;
+          editAvatarPlaceholder.textContent = (activeUserData?.name?.[0] || 'C').toUpperCase();
         }
       }
+
+      if (window.renderIcons) window.renderIcons(editProfileDialog);
+      editProfileDialog.showModal();
     });
+
+    editProfileDialog.querySelectorAll('[data-close-edit]').forEach(btn => {
+      btn.addEventListener('click', () => editProfileDialog.close());
+    });
+
+    if (editPhotoInput) {
+      editPhotoInput.addEventListener('change', () => {
+        const file = editPhotoInput.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const maxDim = 512;
+            let { width, height } = img;
+            if (width > maxDim || height > maxDim) {
+              if (width > height) {
+                height = Math.round((height * maxDim) / width);
+                width = maxDim;
+              } else {
+                width = Math.round((width * maxDim) / height);
+                height = maxDim;
+              }
+            }
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, width, height);
+            const dataUrl = canvas.toDataURL('image/webp', 0.85);
+            pendingPhotoData = dataUrl;
+            if (editAvatarImg) {
+              editAvatarImg.src = dataUrl;
+              editAvatarImg.hidden = false;
+            }
+            if (editAvatarPlaceholder) editAvatarPlaceholder.hidden = true;
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    if (editProfileForm) {
+      editProfileForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        const submitBtn = editProfileForm.querySelector('#edit-profile-save-btn');
+        if (submitBtn) submitBtn.disabled = true;
+        if (editProfileStatus) {
+          editProfileStatus.textContent = 'Saving profile changes…';
+          editProfileStatus.style.color = '#86efac';
+        }
+
+        try {
+          const name = editInputName.value.trim();
+          const city = editInputCity.value.trim();
+          const state = editInputState.value.trim();
+          const photo = pendingPhotoData || activeUserData?.photo;
+
+          const payload = { name, city, state };
+          if (photo) payload.photo = photo;
+
+          const res = await fetch('/api/community/account/profile', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(data.error || 'Failed to update profile.');
+          }
+
+          if (activeUserData) {
+            activeUserData.name = name;
+            activeUserData.city = city;
+            activeUserData.state = state;
+            if (photo) activeUserData.photo = photo;
+          }
+
+          // Update localStorage
+          const sessionEmail = localStorage.getItem('ebfk-public:signed-in-email');
+          if (sessionEmail) {
+            const saved = JSON.parse(localStorage.getItem('ebfk-public:account:' + sessionEmail) || '{}');
+            saved.name = name;
+            saved.city = city;
+            saved.state = state;
+            if (photo) saved.photo = photo;
+            localStorage.setItem('ebfk-public:account:' + sessionEmail, JSON.stringify(saved));
+          }
+
+          // Update header / page UI
+          if (profileNameEl) profileNameEl.textContent = name;
+          if (profileLocationEl) {
+            profileLocationEl.innerHTML = `<i data-icon="location"></i> ${escapeHtml(city)}, ${escapeHtml(state)}`;
+            if (window.renderIcons) window.renderIcons(profileLocationEl);
+          }
+          if (photo && profileAvatarEl) {
+            profileAvatarEl.src = photo;
+            profileAvatarEl.hidden = false;
+            if (profileAvatarPlaceholder) profileAvatarPlaceholder.hidden = true;
+          }
+
+          // Also trigger account sync event so header avatar updates
+          window.dispatchEvent(new CustomEvent('ebfk-account-change', { detail: { updated: true } }));
+
+          if (editProfileStatus) {
+            editProfileStatus.textContent = 'Profile updated successfully! ✓';
+          }
+
+          setTimeout(() => {
+            editProfileDialog.close();
+          }, 600);
+        } catch (err) {
+          if (editProfileStatus) {
+            editProfileStatus.textContent = err.message || 'Error updating profile.';
+            editProfileStatus.style.color = '#ff6b6b';
+          }
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+    }
   }
 
   const signOutBtn = document.querySelector('#profile-sign-out-btn');
@@ -77,26 +224,6 @@
       } catch {}
       location.href = 'index.html';
     });
-  }
-
-  async function updateUserLocation(city, state) {
-    try {
-      const res = await fetch('/api/community/account/profile', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ city, state })
-      });
-      if (res.ok) {
-        if (activeUserData) {
-          activeUserData.city = city;
-          activeUserData.state = state;
-        }
-        if (profileLocationEl) {
-          profileLocationEl.innerHTML = `<i data-icon="location"></i> ${escapeHtml(city)}, ${escapeHtml(state)}`;
-          if (window.renderIcons) window.renderIcons(profileLocationEl);
-        }
-      }
-    } catch {}
   }
 
   function updateCounts() {

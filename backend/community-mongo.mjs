@@ -34,13 +34,13 @@ export async function communityStore() {
   return pending;
 }
 
-export async function readBody(req) {
+export async function readBody(req, limit = 32 * 1024 * 1024) {
   if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? '')) throw failure(415,'Expected JSON.');
   const chunks=[];
   let bytes=0;
   for await (const chunk of req) {
     bytes+=chunk.length;
-    if (bytes>16384) throw failure(413,'Request is too large.');
+    if (bytes>limit) throw failure(413,'Request is too large.');
     chunks.push(chunk);
   }
   try {
@@ -166,9 +166,12 @@ export async function handleCommunity(req,res,url,json,notify,reportExists,confi
       if (method==='POST' && id==='profile') {
         const user=await requireAccount(),body=await readBody(req);
         const city=text(body.city,100),state=text(body.state,100);
+        const name=text(body.name,100) || user.name;
+        const photo=typeof body.photo === 'string' && body.photo.trim() ? body.photo.trim() : user.photo;
         if (!city || !state) throw failure(400,'City and state are required.');
-        await collection('accounts').updateOne({_id:user._id},{$set:{city,state}});
-        return send(200,{account:publicAccount({...user,city,state})});
+        const updates = { city, state, name, ...(photo ? {photo} : {}) };
+        await collection('accounts').updateOne({_id:user._id},{$set:updates});
+        return send(200,{account:publicAccount({...user,...updates})});
       }
       if (method==='POST' && id==='login') {
         const body=await readBody(req);
@@ -357,8 +360,52 @@ export async function handleCommunity(req,res,url,json,notify,reportExists,confi
       const before=url.searchParams.get('before');
       const rows=await collection('notifications')
         .find({accountId:user._id,...before && {_id:{$lt:objectId(before)}}},{projection:{accountId:0}})
-        .sort({_id:-1}).limit(21).toArray();
-      return send(200,{items:rows.slice(0,20),next:rows.length>20 ? rows[19]._id : null});
+        .sort({_id:-1}).limit(30).toArray();
+      return send(200,{items:rows.slice(0,30),next:rows.length>30 ? rows[29]._id : null});
+    }
+    if (resource==='notifications' && parts.length===3 && nested==='response' && method==='POST') {
+      const user=await requireAccount();
+      const notifId=objectId(id);
+      const notif=await collection('notifications').findOne({_id:notifId,accountId:user._id});
+      if (!notif) throw failure(404,'Notification unavailable.');
+      const body=await readBody(req);
+      const decision=body.decision;
+      if (!['verified','disputed'].includes(decision)) throw failure(400,'Invalid decision.');
+
+      const updateData={
+        resolutionStatus: decision,
+        respondedAt: Date.now()
+      };
+
+      if (decision==='disputed') {
+        const remarks=text(body.remarks,500);
+        if (!remarks) throw failure(400,'Please provide remarks explaining why the issue is not resolved.');
+        if (!body.proofPhoto) throw failure(400,'Proof photo is required when disputing a resolution.');
+        updateData.disputeRemarks=remarks;
+        updateData.disputePhoto=body.proofPhoto;
+      }
+
+      await collection('notifications').updateOne({_id:notifId},{$set:updateData});
+
+      if (notif.reportId) {
+        try {
+          const store = await (await import('./reports-mongo.mjs')).getReportStore();
+          if (store?.recordResolutionResponse) {
+            await store.recordResolutionResponse(notif.reportId, {
+              accountId: user._id,
+              userName: user.name,
+              decision,
+              disputeRemarks: updateData.disputeRemarks || null,
+              disputePhoto: updateData.disputePhoto || null,
+              respondedAt: updateData.respondedAt
+            });
+          }
+        } catch (e) {
+          console.error('Failed to record resolution response on report:', e);
+        }
+      }
+
+      return send(200,{ok:true,status:decision});
     }
     if (resource==='confirmations' && !id && ['GET','POST'].includes(method)) {
       const reportId=method==='POST' ? (await readBody(req)).reportId : Number(url.searchParams.get('reportId'));

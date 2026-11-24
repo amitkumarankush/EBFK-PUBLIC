@@ -175,13 +175,39 @@
         const remarks = form.elements.remarks.value.trim();
         const resolvedAt = resolvedDate ? new Date(resolvedDate).getTime() : Date.now();
 
-        // Convert photo file to base64
+        // Convert and optimize photo file using canvas
         const photoData = await new Promise((resolve, reject) => {
+          const img = new Image();
           const reader = new FileReader();
           reader.onload = () => {
-            const result = reader.result;
-            const base64 = result.split(',')[1];
-            resolve({ type: selectedPhotoFile.type, data: base64, preview: result });
+            img.onload = () => {
+              const maxDim = 1600;
+              let { width, height } = img;
+              if (width > maxDim || height > maxDim) {
+                if (width > height) {
+                  height = Math.round((height * maxDim) / width);
+                  width = maxDim;
+                } else {
+                  width = Math.round((width * maxDim) / height);
+                  height = maxDim;
+                }
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = width;
+              canvas.height = height;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, width, height);
+              const format = selectedPhotoFile.type === 'image/png' ? 'image/png' : 'image/jpeg';
+              const dataUrl = canvas.toDataURL(format, 0.85);
+              const base64 = dataUrl.split(',')[1];
+              resolve({ type: format, data: base64, preview: dataUrl });
+            };
+            img.onerror = () => {
+              // Fallback to original file
+              const result = reader.result;
+              resolve({ type: selectedPhotoFile.type, data: result.split(',')[1], preview: result });
+            };
+            img.src = reader.result;
           };
           reader.onerror = reject;
           reader.readAsDataURL(selectedPhotoFile);

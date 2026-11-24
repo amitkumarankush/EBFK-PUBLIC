@@ -168,6 +168,18 @@ export function getReportStore() {
           return updatedRow ? (await expose([updatedRow], undefined, undefined, true))[0] : null;
         });
       },
+      async recordResolutionResponse(reportId, response) {
+        return serialize(async () => {
+          const update = {
+            $push: { resolutionResponses: response },
+            ...(response.decision === 'disputed'
+              ? { $inc: { resolutionDisputeCount: 1 } }
+              : { $inc: { resolutionVerifiedCount: 1 } })
+          };
+          await reports.updateOne({_id:reportId}, update);
+          return true;
+        });
+      },
       async resolvedFeed({ city, category, timeframe, visitor, req } = {}) {
         const filter = {
           ...visibleReport,

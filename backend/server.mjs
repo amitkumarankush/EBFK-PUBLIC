@@ -265,6 +265,32 @@ export async function handleRequest(req,res) {
       const store = await getReportStore();
       const updated = await store.resolveReport(id, account._id, body, afterPhotoFile);
       if (!updated) return json(res, 404, {error: 'Report unavailable or not owned by you.'});
+
+      // Notify all community members who confirmed this report
+      try {
+        const confirmations = await db.collection('confirmations').find({reportId: id, local: true}).toArray();
+        const notifTime = Date.now();
+        for (const conf of confirmations) {
+          if (conf.accountId && !conf.accountId.equals(account._id)) {
+            await db.collection('notifications').insertOne({
+              accountId: conf.accountId,
+              type: 'issue-resolved-verify',
+              reportId: id,
+              reportTitle: updated.title,
+              solvedBy: updated.resolvedData?.solvedBy || 'Local Authority',
+              afterImage: updated.resolvedData?.afterImage || '',
+              beforeImage: updated.evidence?.[0]?.url || '',
+              location: [updated.location, updated.city].filter(Boolean).join(', '),
+              remarks: updated.resolvedData?.remarks || '',
+              createdAt: notifTime,
+              resolutionStatus: 'pending'
+            });
+          }
+        }
+      } catch (err) {
+        console.error('Failed to dispatch resolution verification notifications:', err);
+      }
+
       notifyReportChange();
       return json(res, 200, {ok: true, status: 'resolved', report: updated});
     }

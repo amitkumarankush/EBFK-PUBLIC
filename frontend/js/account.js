@@ -307,6 +307,24 @@ document.addEventListener('click', event => {
   }
 });
 
+async function updateNotificationBadge() {
+  try {
+    const badge = document.querySelector('#header-notification-badge');
+    if (!badge || !isSignedIn()) return;
+    const res = await requestCommunity('notifications');
+    if (res?.items) {
+      const pendingCount = res.items.filter(n => n.type === 'issue-resolved-verify' && n.resolutionStatus === 'pending').length;
+      if (pendingCount > 0) {
+        badge.textContent = pendingCount > 9 ? '9+' : pendingCount;
+        badge.hidden = false;
+      } else {
+        badge.hidden = true;
+      }
+    }
+  } catch {}
+}
+window.updateNotificationBadge = updateNotificationBadge;
+
 // Update Profile in Header and Dialog
 function updateProfile(email, account, { initialSync = false, newSignIn = false } = {}) {
   const signedIn = Boolean(account);
@@ -314,6 +332,9 @@ function updateProfile(email, account, { initialSync = false, newSignIn = false 
 
   if (accountButtons) accountButtons.hidden = signedIn;
   if (profileButton) profileButton.hidden = !signedIn;
+  const notifBtn = document.querySelector('.notification-button');
+  if (notifBtn) notifBtn.hidden = !signedIn;
+  if (signedIn) updateNotificationBadge();
 
   const photo = account?.photo || account?.picture;
   if (photo) {
