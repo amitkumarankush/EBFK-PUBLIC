@@ -211,14 +211,19 @@ if (sharedReportsEnabled) {
   title.textContent = record.title;
   const location = document.createElement('button');
   location.type = 'button';
-  location.className = 'post-location';
+  location.className = 'author-location live-report-location';
   location.setAttribute('aria-haspopup', 'dialog');
   const city = record.city?.trim();
   const state = record.state?.trim();
   const area = [city, city?.toLowerCase() === state?.toLowerCase() ? '' : state].filter(Boolean);
   const detail = record.location?.trim();
   const address = [...new Set([detail,...area].filter(Boolean))].join(', ');
-  location.textContent = area.join(', ') || 'View location';
+  const pinIcon = document.createElement('i');
+  pinIcon.dataset.icon = 'pin';
+  const locationLabel = document.createElement('span');
+  locationLabel.textContent = area.join(', ') || 'View location';
+  location.append(pinIcon,locationLabel);
+  window.renderIcons?.(location);
   location.hidden = !address && !record.coordinates;
   location.addEventListener('click', () => showExploreMap(address,record.coordinates));
   const description = document.createElement('p');
@@ -256,7 +261,10 @@ if (sharedReportsEnabled) {
     image.src = photo;
     avatar.append(image);
   }
-  author.append(avatar,authorName);
+  const authorInfo = document.createElement('div');
+  authorInfo.className = 'live-report-author-info';
+  authorInfo.append(authorName,location);
+  author.append(avatar,authorInfo);
   const tags = document.createElement('div');
   tags.className = 'live-report-tags';
   tags.append(badge,risk);
@@ -264,7 +272,7 @@ if (sharedReportsEnabled) {
   byline.className = 'live-report-header';
   byline.append(author);
   if (record.canManage) byline.append(reportMenu(record,card));
-  copy.append(location,title,tags,description);
+  copy.append(title,tags,description);
   card.append(byline,copy);
   const gallery = document.createElement('div');
   gallery.className = 'live-report-media';
