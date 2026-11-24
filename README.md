@@ -9,9 +9,8 @@ The local server listens on 127.0.0.1:8080 by default. Check `/api/health`
 to verify database readiness. Configure
 `COMMUNITY_SECURE_COOKIE=1` when serving HTTPS behind a reverse proxy.
 
-All server storage uses MongoDB. This starts with an empty database and
-does not import or seed SQLite demo data. Reports and browser likes are
-stored in MongoDB collections. Accounts,
+Reports and Leaderboard data come from MongoDB. Report submission requires
+the backend. Reports and browser likes are stored in MongoDB collections. Accounts,
 sessions, opinions, comments, suggestions, and confirmations are separate
 collections. Browser-only prototype data is not uploaded automatically.
 

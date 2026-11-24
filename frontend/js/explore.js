@@ -6,6 +6,19 @@ const exploreState = document.querySelector('#explore-state');
 const exploreCity = document.querySelector('#explore-city');
 const exploreLocationEmpty = document.querySelector('#explore-location-empty');
 const exploreLocationPosts = () => [...document.querySelectorAll('#shared-explore-feed .explore-post')];
+const exploreReportDialog = document.querySelector('#explore-report-dialog');
+const exploreReportFrame = document.querySelector('#explore-report-frame');
+const exploreReportStatus = document.querySelector('#explore-report-status');
+
+document.querySelector('#open-explore-report')?.addEventListener('click', () => {
+  if (!exploreReportFrame.hasAttribute('src')) {
+    const params = new URLSearchParams({embed:'explore'});
+    const category = new URLSearchParams(location.search).get('category');
+    if (category) params.set('category', category);
+    exploreReportFrame.src = 'report.html?' + params;
+  }
+  exploreReportDialog.showModal();
+});
 
 function setExploreLocationOptions(select, values, allLabel) {
   const previous = select.value;
@@ -112,10 +125,85 @@ if (sharedReportsEnabled) {
   const more = document.querySelector('#shared-feed-more');
   const status = document.querySelector('#shared-feed-status');
   const displayed = new Map();
+  const removedReports = new Set();
   let cursor = null;
   let hasLoadedMore = false;
   let busy = false;
   let refreshQueued = false;
+
+  async function manageReport(id, method, changes) {
+    const response = await fetch('/api/reports/' + id, {
+      method,
+      ...(changes && {headers:{'Content-Type':'application/json'},body:JSON.stringify(changes)})
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not update the report.');
+  }
+
+  function reportMenu(record, card) {
+    const menu = document.createElement('details');
+    menu.className = 'live-report-menu';
+    menu.innerHTML = '<summary aria-label="Report actions" title="Report actions"><i data-icon="dots"></i></summary><div><button type="button">Edit report</button><button type="button">Delete report</button></div>';
+    window.renderIcons?.(menu);
+    const [edit, remove] = menu.querySelectorAll('button');
+    const dialog = document.createElement('dialog');
+    dialog.className = 'live-report-editor';
+    dialog.setAttribute('aria-label','Edit report');
+    dialog.innerHTML = '<form><h2>Edit report</h2><label>Title<input name="title" maxlength="200" required></label><label>Description<textarea name="description" maxlength="5000" rows="5" required></textarea></label><p role="status"></p><div class="live-report-tags"><button type="submit" class="pill bright">Save changes</button><button type="button" class="pill outline">Cancel</button></div></form>';
+    const form = dialog.querySelector('form');
+    const save = form.querySelector('[type="submit"]');
+    const cancel = form.querySelector('[type="button"]');
+    const message = form.querySelector('[role="status"]');
+    edit.addEventListener('click', () => {
+      menu.open = false;
+      form.elements.title.value = record.title;
+      form.elements.description.value = record.description;
+      message.textContent = '';
+      document.body.append(dialog);
+      dialog.showModal();
+    });
+    dialog.addEventListener('close', () => dialog.remove());
+    cancel.addEventListener('click', () => dialog.close());
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (save.disabled) return;
+      const title = form.elements.title.value.trim();
+      const description = form.elements.description.value.trim();
+      save.disabled = true;
+      try {
+        await manageReport(record.id,'PATCH',{title,description});
+        const updated = {...record,title,description};
+        const replacement = makeLiveCard(updated);
+        const currentCard = displayed.get(record.id)?.card ?? card;
+        if (currentCard.isConnected) {
+          currentCard.replaceWith(replacement);
+          displayed.set(record.id,{card:replacement,version:JSON.stringify(updated)});
+          replacement.querySelector('summary')?.focus();
+        }
+        dialog.close();
+        status.textContent = 'Report updated.';
+        loadExploreBatch();
+      } catch (error) {
+        message.textContent = error.message;
+      } finally { save.disabled = false; }
+    });
+    remove.addEventListener('click', async () => {
+      menu.open = false;
+      if (!window.confirm('Delete this report from the Community Feed and Leaderboard?')) return;
+      remove.disabled = true;
+      try {
+        await manageReport(record.id,'DELETE');
+        removedReports.add(record.id);
+        displayed.get(record.id)?.card.remove();
+        displayed.delete(record.id);
+        await loadExploreBatch();
+        status.textContent = 'Report deleted.';
+      } catch (error) {
+        status.textContent = error.message;
+      } finally { remove.disabled = false; }
+    });
+    return menu;
+  }
 
   function makeLiveCard(record) {
   const card = document.createElement('article');
@@ -151,14 +239,34 @@ if (sharedReportsEnabled) {
   if (record.riskAssessment?.reason) risk.title = record.riskAssessment.reason;
   const copy = document.createElement('div');
   copy.className = 'live-report-copy';
-  const author = document.createElement('strong');
+  const author = document.createElement('div');
   author.className = 'live-report-author';
-  author.textContent = record.reporter?.name || 'Community member';
+  const authorName = document.createElement('strong');
+  authorName.textContent = record.reporter?.name || 'Community member';
+  const avatar = document.createElement('span');
+  avatar.className = 'post-avatar';
+  avatar.setAttribute('aria-hidden', 'true');
+  avatar.textContent = Array.from(authorName.textContent.trim())[0]?.toUpperCase() || '?';
+  const photo = record.reporter?.photo;
+  if (typeof photo === 'string' && photo.startsWith('https://')) {
+    const image = document.createElement('img');
+    image.alt = '';
+    image.loading = 'lazy';
+    image.referrerPolicy = 'no-referrer';
+    image.addEventListener('error', () => image.remove(), {once:true});
+    image.src = photo;
+    avatar.append(image);
+  }
+  author.append(avatar,authorName);
   const tags = document.createElement('div');
   tags.className = 'live-report-tags';
   tags.append(badge,risk);
-  copy.append(author,location,title,tags,description);
-  card.append(copy);
+  const byline = document.createElement('header');
+  byline.className = 'live-report-header';
+  byline.append(author);
+  if (record.canManage) byline.append(reportMenu(record,card));
+  copy.append(location,title,tags,description);
+  card.append(byline,copy);
   const gallery = document.createElement('div');
   gallery.className = 'live-report-media';
   const actions = document.createElement('div');
@@ -272,6 +380,7 @@ if (sharedReportsEnabled) {
       const {items,next} = await response.json();
       if (!append && items.length) {
         for (const record of items.slice().reverse()) {
+          if (removedReports.has(record.id)) continue;
           const existing = displayed.get(record.id);
           if (existing && existing.version === JSON.stringify(record)) continue;
           const card = makeLiveCard(record);
@@ -283,7 +392,7 @@ if (sharedReportsEnabled) {
       } else if (append) {
         hasLoadedMore = true;
         for (const record of items) {
-          if (displayed.has(record.id)) continue;
+          if (displayed.has(record.id) || removedReports.has(record.id)) continue;
           const card = makeLiveCard(record);
           displayed.set(record.id,{card,version:JSON.stringify(record)});
           liveFeed.append(card);
@@ -317,30 +426,60 @@ if (sharedReportsEnabled) {
   new IntersectionObserver(entries => {
     if (entries.some(entry => entry.isIntersecting)) loadExploreBatch(true);
   }, {rootMargin:'240px'}).observe(more);
-  async function openLinkedReport() {
-    const match = location.hash.match(/^#report-(\d+)$/);
-    if (!match) return;
+  async function openLinkedReport(id, fresh = false) {
+    if (!Number.isSafeInteger(id) || id <= 0 || removedReports.has(id)) return false;
     try {
-      let linked = displayed.get(Number(match[1]));
-      if (!linked) {
-        const response = await fetch('/api/reports/' + match[1]);
+      let linked = displayed.get(id);
+      if (fresh || !linked) {
+        const response = await fetch('/api/reports/' + id, {cache:'no-store'});
         if (!response.ok) throw new Error('Report unavailable');
         const record = await response.json();
+        if (removedReports.has(record.id)) return false;
         linked = displayed.get(record.id);
-        if (!linked) {
-          linked = {card:makeLiveCard(record), version: JSON.stringify(record)};
-          displayed.set(record.id, linked);
-          liveFeed.prepend(linked.card);
-        }
+        const card = makeLiveCard(record);
+        if (linked) linked.card.replaceWith(card);
+        else liveFeed.prepend(card);
+        linked = {card, version:JSON.stringify(record)};
+        displayed.set(record.id,linked);
       }
       liveFeed.hidden = false;
+      setExploreLocationOptions(exploreState, exploreLocationPosts().map(post => post.dataset.state), 'All states');
+      updateExploreCities();
+      if (linked.card.hidden) {
+        exploreState.value = '';
+        exploreCity.value = '';
+        window.syncCustomDropdown?.(exploreState);
+        updateExploreCities();
+      }
+      if (fresh) {
+        linked.card.tabIndex = -1;
+        linked.card.focus({preventScroll:true});
+      }
       linked.card.scrollIntoView({ block: 'start' });
+      return true;
     } catch {
       status.textContent = 'This report is unavailable.';
+      return false;
     }
   }
-  loadExploreBatch().then(openLinkedReport);
-  window.addEventListener('ebfk-account-change', () => loadExploreBatch());
+  loadExploreBatch().then(() => openLinkedReport(Number(location.hash.match(/^#report-(\d+)$/)?.[1])));
+  if (exploreReportFrame) {
+    window.addEventListener('message', async event => {
+      const publication = event.data;
+      if (event.origin !== location.origin || event.source !== exploreReportFrame.contentWindow ||
+          publication?.type !== 'ebfk-report-published' || !Number.isSafeInteger(publication.id) || publication.id <= 0) return;
+      if (exploreReportDialog.open) exploreReportDialog.close();
+      const shown = await openLinkedReport(publication.id, true);
+      exploreReportStatus.textContent = shown
+        ? publication.merged ? 'Report added to the existing issue.' : 'Your report is live in the Community Feed.'
+        : 'Report published. The feed could not display it yet.';
+      loadExploreBatch();
+    });
+  }
+  window.addEventListener('ebfk-account-change', event => {
+    // The first feed request already uses the session cookie checked during account restore.
+    if (!event.detail?.initialSync) loadExploreBatch();
+  });
   subscribeToReports(() => loadExploreBatch());
 } else {
   document.querySelector('#shared-feed-status').textContent = 'Open this site through the project server to view reports.';

@@ -28,7 +28,6 @@
         <button class="nav-arrow" type="button" data-scroll="-1" aria-label="Scroll navigation left" aria-controls="main-nav"><i data-icon="left"></i></button>
         <nav id="main-nav" aria-label="Main navigation">
           <a href="index.html#home"><i data-icon="home"></i> Home</a>
-          <a href="report.html"><i data-icon="camera"></i> Report</a>
           <a href="explore.html" aria-current="page"><i data-icon="layers"></i> Explore</a>
           <a href="leaderboard.html"><i data-icon="trophy"></i> Leaderboard</a>
           <a href="opinion.html"><i data-icon="opinion"></i> Opinion</a>
@@ -50,12 +49,13 @@
         <h1 id="explore-title">Explore Reports</h1>
         <p>Browse environmental and public issues reported by the community.</p>
       </div>
-      <a class="pill bright explore-report" href="report.html"><i data-icon="camera"></i> Report an Issue</a>
+      <button class="pill bright explore-report" type="button" id="open-explore-report" aria-haspopup="dialog"><i data-icon="camera"></i> Report an Issue</button>
     </header>
     <section aria-labelledby="explore-feed-title">
       <div class="explore-feed-heading">
         <div>
           <h2 id="explore-feed-title">Community Feed</h2>
+          <p id="explore-report-status" role="status"></p>
         </div>
         <div class="explore-location-filters" role="group" aria-label="Filter reports by location">
           <div class="explore-filter-pill">
@@ -78,6 +78,13 @@
       <p id="explore-location-empty" role="status" hidden>No posts match this location.</p>
     </section>
   </main>
+  <dialog id="explore-report-dialog" aria-labelledby="explore-report-title">
+    <header>
+      <h2 id="explore-report-title">Report an Issue</h2>
+      <button class="close" type="button" data-close aria-label="Close report form">×</button>
+    </header>
+    <iframe id="explore-report-frame" title="Report an Issue form" allow="geolocation; identity-credentials-get"></iframe>
+  </dialog>
 
   <dialog class="photo-viewer" id="photo-viewer" aria-labelledby="photo-viewer-title">
     <button class="close" type="button" data-close aria-label="Close photos" autofocus>×</button>

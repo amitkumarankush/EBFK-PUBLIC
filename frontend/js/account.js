@@ -106,7 +106,7 @@ async function requestCommunity(path, body, method = undefined) {
   return result;
 }
 
-function setCommunityAccount(account) {
+function setCommunityAccount(account, { initialSync = false } = {}) {
   communityAccount = account;
   if (account) clearTimeout(googleRefreshTimer);
   try {
@@ -126,7 +126,7 @@ function setCommunityAccount(account) {
   } catch {}
   profileLocation.elements.city.value = account?.city ?? '';
   profileLocation.elements.state.value = account?.state ?? '';
-  updateProfile(account?.email,account);
+  updateProfile(account?.email,account, { initialSync });
 }
 
 function getSignedInAccountEmail() {
@@ -296,11 +296,7 @@ if (/^https?:$/.test(location.protocol)) {
   const initialAccount = communityAccount;
   requestCommunity('account').then(({account}) => {
     if (communityAccount !== initialAccount) return;
-    if (account) {
-      setCommunityAccount(account);
-    } else {
-      setCommunityAccount(null);
-    }
+    setCommunityAccount(account ?? null, { initialSync: true });
   }).catch(() => {});
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && !communityAccount) renderGoogleEntry();
@@ -322,7 +318,7 @@ document.addEventListener('click', event => {
 });
 
 // Update Profile in Header and Dialog
-function updateProfile(email, account) {
+function updateProfile(email, account, { initialSync = false } = {}) {
   const signedIn = Boolean(account);
   signedInEmail = signedIn ? email : undefined;
 
@@ -355,7 +351,7 @@ function updateProfile(email, account) {
     }
   }
 
-  window.dispatchEvent(new Event('ebfk-account-change'));
+  window.dispatchEvent(new CustomEvent('ebfk-account-change', { detail: { initialSync } }));
 }
 
 // Profile dialog button click

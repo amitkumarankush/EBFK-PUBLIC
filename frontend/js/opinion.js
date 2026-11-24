@@ -876,9 +876,17 @@
           if (submit.disabled) return;
           submit.disabled = true;
           try {
-            await requestCommunity('opinions', {
-              title: opinion.title, description: opinion.description, reportId: opinion.linkedReportId
+            const {id} = await requestCommunity('opinions', {
+              title: opinion.title, description: opinion.description, reportId: opinion.linkedReportId,
+              category: opinion.category, tags: opinion.tags
             });
+            if (typeof id === 'string') {
+              service.sharedOpinions = [{
+                ...opinion, id, backendId: id, reportId: opinion.linkedReportId,
+                location: [currentUser?.city,currentUser?.state].filter(Boolean).join(', ') || opinion.location,
+                createdAt: Date.now(), supports: 0, comments: [], canManage: true
+              }, ...service.sharedOpinions.filter(post => post.id !== id)];
+            }
             if (typeof refreshSharedOpinions === 'function') {
               await refreshSharedOpinions();
             }
@@ -1099,6 +1107,7 @@
 
     function isUserOpinion(op, currentUser) {
       if (!op) return false;
+      if (op.backendId && typeof op.canManage === 'boolean') return op.canManage;
       const myIds = service.getMyOpinionIds();
       if (myIds.includes(op.id)) return true;
       if (currentUser && op.author && op.author === currentUser.name) return true;
@@ -1158,8 +1167,8 @@
       // Avatar
       const initials = op.author ? op.author.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() : 'CV';
       const avatarHtml = op.authorAvatar
-        ? `<img src="${escapeAttr(op.authorAvatar)}" alt="${escapeAttr(op.author)}">`
-        : `<span>${initials}</span>`;
+        ? `<img src="${escapeAttr(op.authorAvatar)}" alt="" referrerpolicy="no-referrer"><span hidden>${escapeHtml(initials)}</span>`
+        : `<span>${escapeHtml(initials)}</span>`;
 
       // Category
       const categoryName = op.category || 'Community Voice';
@@ -1291,6 +1300,15 @@
         </section>
       `;
 
+      const profilePhoto = card.querySelector('.opinion-avatar img');
+      if (profilePhoto) {
+        const showInitials = () => {
+          profilePhoto.nextElementSibling.hidden = false;
+          profilePhoto.remove();
+        };
+        if (profilePhoto.complete && !profilePhoto.naturalWidth) showInitials();
+        else profilePhoto.addEventListener('error', showInitials, {once:true});
+      }
       return card;
     }
 
@@ -1891,13 +1909,14 @@ async function formatBackendOpinion(raw) {
     description: raw.description || '',
     author: raw.author || 'Citizen Voice',
     authorAvatar: raw.authorAvatar || '',
-    category: 'Community Voice',
+    category: raw.category || 'Community Voice',
     location: location,
     createdAt: raw.createdAt ? Number(raw.createdAt) : Date.now(),
-    tags: ['CommunityIdea', 'CitizenVoice'],
+    tags: Array.isArray(raw.tags) && raw.tags.length ? raw.tags : ['CommunityIdea', 'CitizenVoice'],
     image: '',
     linkedPhotos: [],
     reportId: raw.reportId,
+    canManage: raw.canManage,
     supports: 0,
     comments: []
   };
@@ -1905,13 +1924,10 @@ async function formatBackendOpinion(raw) {
   if (raw.reportId) {
     const rep = await getCachedReport(raw.reportId);
     if (rep) {
-      if (rep.category) {
-        op.category = rep.category;
-        op.tags = [rep.category.replace(/[^a-zA-Z0-9]/g, ''), 'Bihar', 'CivicAction'];
-      }
+      if (!raw.category && rep.category) op.category = rep.category;
       if (Array.isArray(rep.evidence)) {
         const photos = rep.evidence
-          .filter(m => m && m.url && (typeof m.type !== 'string' || m.type.startsWith('image/')))
+          .filter(m => m?.type?.startsWith('image/') && /^\/api\/media\/\d+$/.test(m.url))
           .map(m => m.url);
         if (photos.length > 0) {
           op.image = photos[0];

@@ -9,6 +9,7 @@ const key = value => value?.trim().toLowerCase() || '';
 const riskLevels = ['Unrated','Low','Medium','High','Critical'];
 const day = 86400000;
 const rankingWindow = 10 * day;
+const visibleReport = {deleted:{$ne:true}};
 let connecting;
 
 export function getReportStore() {
@@ -38,9 +39,11 @@ export function getReportStore() {
     }
     function publicReport(record, visitor, author) {
       const {_id, accountId, reporter, cityKey, stateKey, verified, riskLevel, ...rest} = record;
-      if (reporter || author) {
+      if (author || reporter) {
         rest.reporter = {name:author?.name || reporter?.name};
-        if (typeof author?.photo === 'string' && author.photo.startsWith('https://')) rest.reporter.photo = author.photo;
+        if (typeof author?.photo === 'string' && author.photo.startsWith('https://')) {
+          rest.reporter.photo = author.photo;
+        }
       }
       rest.evidence = rest.evidence.map(({type,url})=>({type,url}));
       if (rest.riskAssessment) {
@@ -52,11 +55,10 @@ export function getReportStore() {
     }
     async function expose(rows, visitor, req, includeAuthors = Boolean(req)) {
       const reportIds = rows.map(row=>row._id);
-      const confirmedIds = req && rows.length
-        ? accountForRequest(req,db).then(account => account
+      const viewer = req && rows.length ? accountForRequest(req,db) : Promise.resolve(null);
+      const confirmedIds = viewer.then(account => account
           ? db.collection('confirmations').distinct('reportId',{accountId:account._id,local:true,reportId:{$in:reportIds}})
-          : [])
-        : [];
+          : []);
       const ids = visitor && rows.length
         ? likes.distinct('reportId',{visitor,reportId:{$in:reportIds}})
         : [];
@@ -70,36 +72,42 @@ export function getReportStore() {
       const authors = authorIds.length
         ? db.collection('accounts').find({_id:{$in:authorIds}}, {projection:{name:1,photo:1}}).toArray()
         : [];
-      const [liked,confirmed,counts,profiles] = await Promise.all([ids,confirmedIds,communityCounts,authors]);
-      const authorsById = new Map(profiles.map(profile => [String(profile._id),profile]));
+      const [liked,confirmed,counts,account,profiles] = await Promise.all([ids,confirmedIds,communityCounts,viewer,authors]);
       const likedSet = new Set(liked);
       const confirmedSet = new Set(confirmed);
       const countsByReport = new Map(counts.map(({_id,count})=>[_id,count]));
+      const authorsById = new Map(profiles.map(profile => [String(profile._id),profile]));
       return rows.map(row=>({
         ...publicReport(row,likedSet,authorsById.get(String(row.accountId))),
-        ...(req && {confirmed:confirmedSet.has(row._id),communityConfirmations:countsByReport.get(row._id) ?? 0})
+        ...(req && {canManage:Boolean(account && row.accountId?.equals(account._id)),confirmed:confirmedSet.has(row._id),communityConfirmations:countsByReport.get(row._id) ?? 0})
       }));
     }
     return {
       async ping() { await db.command({ping:1}); },
-      async exists(id) { return Boolean(await reports.findOne({_id:id},{projection:{_id:1}})); },
+      async exists(id) { return Boolean(await reports.findOne({_id:id,...visibleReport},{projection:{_id:1}})); },
+      async manage(id,accountId,changes) {
+        return serialize(async () => {
+          const result = await reports.updateOne({_id:id,accountId,...visibleReport},{$set:changes});
+          return Boolean(result.matchedCount);
+        });
+      },
       async confirmationLocation(id) {
-        return reports.findOne({_id:id},{projection:{city:1,state:1,accountId:1,'reporter.email':1}});
+        return reports.findOne({_id:id,...visibleReport},{projection:{city:1,state:1,accountId:1,'reporter.email':1}});
       },
       async get(id,visitor,req) {
-        const report=await reports.findOne({_id:id});
+        const report=await reports.findOne({_id:id,...visibleReport});
         return report ? (await expose([report],visitor,req))[0] : null;
       },
-      async all(visitor) { return expose(await reports.find().sort({_id:-1}).toArray(),visitor); },
+      async all(visitor) { return expose(await reports.find(visibleReport).sort({_id:-1}).toArray(),visitor); },
       async activeRanking(visitor) {
         const rows = await reports.find(
-          {status:{$ne:'resolved'},visibility:{$ne:'private'}},
+          {...visibleReport,status:{$ne:'resolved'},visibility:{$ne:'private'}},
           {projection:{'reporter.email':0}}
         ).sort({createdAt:-1}).toArray();
         return expose(rows,visitor,undefined,true);
       },
       async feed(risk,verified,id,visitor,req) {
-        const rows=await reports.find({$or:[
+        const rows=await reports.find({...visibleReport,$or:[
           {riskLevel:{$lt:risk}},{riskLevel:risk,verified:{$lt:verified}},
           {riskLevel:risk,verified,_id:{$lt:id}}
         ]}).sort({riskLevel:-1,verified:-1,_id:-1}).limit(7).toArray();
@@ -107,13 +115,13 @@ export function getReportStore() {
         return {items:await expose(page,visitor,req),next:rows.length>6 ? [last.riskLevel,last.verified,last._id].join(':') : null};
       },
       async topics(city,state,visitor) {
-        const rows=await reports.find({cityKey:key(city),stateKey:key(state)})
+        const rows=await reports.find({...visibleReport,cityKey:key(city),stateKey:key(state)})
           .sort({riskLevel:-1,likeCount:-1,_id:-1}).limit(10).toArray();
         return expose(rows,visitor);
       },
       async toggleLike(id,visitor) {
         return serialize(async()=>{
-          if (!await reports.findOne({_id:id},{projection:{_id:1}})) return null;
+          if (!await reports.findOne({_id:id,...visibleReport},{projection:{_id:1}})) return null;
           const filter={reportId:id,visitor};
           const removed=await likes.deleteOne(filter);
           if (!removed.deletedCount) await likes.updateOne(filter,{$setOnInsert:filter},{upsert:true});
@@ -131,6 +139,7 @@ export function getReportStore() {
       async claimRisk() {
         const now = Date.now();
         return reports.findOneAndUpdate({
+          ...visibleReport,
           status:{$ne:'resolved'},
           $or:[{'riskAssessment.status':'pending'},{createdAt:{$gte:now-rankingWindow}}],
           'riskAssessment.nextAt':{$not:{$gt:now}},
@@ -185,6 +194,7 @@ export function getReportStore() {
           }
           return await serialize(async()=>{
           const candidates=record.coordinates ? await reports.find({
+            ...visibleReport,
             category:record.category,'coordinates.lat':{$gte:record.coordinates.lat-.002,$lte:record.coordinates.lat+.002},
             'evidence.hash':{$in:files.map(file=>file.hash)}
           }).sort({_id:-1}).limit(100).toArray() : [];

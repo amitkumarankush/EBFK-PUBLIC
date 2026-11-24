@@ -1,4 +1,6 @@
 const reportForm = document.querySelector('#report-form');
+const embeddedReport = window.parent !== window && new URLSearchParams(location.search).get('embed') === 'explore';
+if (embeddedReport) document.body.classList.add('report-embedded');
 const reportFields = reportForm.elements;
 const reportStatus = document.querySelector('#report-status');
 const reportSubmit = reportForm.querySelector('[type="submit"]');
@@ -707,6 +709,10 @@ reportForm.addEventListener('input', () => {
 reportForm.addEventListener('submit', async event => {
   event.preventDefault();
   if (reportSubmit.disabled) return;
+  if (!sharedReportsEnabled) {
+    reportStatus.textContent = 'Open the site through the project server to submit a report.';
+    return;
+  }
   if (typeof window.ensureReadyToPost === 'function') {
     if (!window.ensureReadyToPost('submit a report')) {
       reportStatus.textContent = 'Sign in and set your city and state in your profile to submit a report.';
@@ -752,11 +758,9 @@ reportForm.addEventListener('submit', async event => {
   reportSubmit.disabled = true;
   const fieldsets = [...reportForm.querySelectorAll('fieldset')];
   fieldsets.forEach(fieldset => { fieldset.disabled = true; });
-  if (sharedReportsEnabled) reportStatus.textContent = 'Checking evidence and submitting your report…';
+  reportStatus.textContent = 'Checking evidence and submitting your report…';
   try {
-    let publication;
-    if (sharedReportsEnabled) publication = await saveSharedReport(record);
-    else await useReports('readwrite', store => store.add(record));
+    const publication = await saveSharedReport(record);
     reportForm.reset();
     clearLocationSearch();
     reportFields.title.value = '';
@@ -775,13 +779,15 @@ reportForm.addEventListener('submit', async event => {
     centerReportMap(null);
     reportStatus.textContent = publication?.merged ? 'Your report was merged with an existing report for the same issue. '
       : publication?.verification?.status === 'verified' ? 'Report published to Explore. Verified by GPS match.'
-      : publication ? 'Report published to Explore. Not verified. Three local accounts can confirm it.'
-      : 'Report saved in this browser.';
+      : 'Report published to Explore. Not verified. Three local accounts can confirm it.';
     if (publication?.merged) {
       const link = document.createElement('a');
       link.href = 'explore.html#report-' + publication.id;
       link.textContent = 'View the combined report';
       reportStatus.append(link);
+    }
+    if (embeddedReport && Number.isSafeInteger(publication?.id)) {
+      window.parent.postMessage({type:'ebfk-report-published', id:publication.id, merged:Boolean(publication.merged)}, location.origin);
     }
   } catch (error) {
     reportStatus.textContent = error?.message || 'The report could not be saved. Check browser storage and try again.';

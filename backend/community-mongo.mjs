@@ -34,7 +34,7 @@ export async function communityStore() {
   return pending;
 }
 
-async function readBody(req) {
+export async function readBody(req) {
   if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? '')) throw failure(415,'Expected JSON.');
   const chunks=[];
   let bytes=0;

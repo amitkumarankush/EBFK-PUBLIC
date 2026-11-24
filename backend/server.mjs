@@ -1,6 +1,6 @@
 import { getReportStore } from './reports-mongo.mjs';
 import { describeDatabaseFailure } from './database-health.mjs';
-import { handleCommunity, recordMergeNotification, accountForRequest, communityStore } from './community-mongo.mjs';
+import { handleCommunity, recordMergeNotification, accountForRequest, communityStore, readBody } from './community-mongo.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { assessReportRisk } from './report-risk.mjs';
 import { attachmentGps, verifyReportLocation } from './report-verification.mjs';
@@ -211,8 +211,29 @@ export async function handleRequest(req,res) {
       notifyReportChange();
       return json(res,200,report);
     }
-    if (req.method !== 'GET') return json(res,405,{error:'Method unavailable.'});
     const reportRoute = path.match(/^\/api\/reports\/(\d+)$/);
+    if (reportRoute && ['PATCH','DELETE'].includes(req.method)) {
+      const {db} = await communityStore();
+      const account = await accountForRequest(req,db);
+      if (!account) return json(res,401,{error:'Sign in to manage your report.'});
+      let changes = {deleted:true,deletedAt:Date.now()};
+      if (req.method === 'PATCH') {
+        const body = await readBody(req);
+        const title = typeof body.title === 'string' ? body.title.trim() : '';
+        const description = typeof body.description === 'string' ? body.description.trim() : '';
+        if (!title || title.length > 200 || !description || description.length > 5000) {
+          return json(res,400,{error:'Enter a title and description within the field limits.'});
+        }
+        changes = {title,description,updatedAt:Date.now()};
+      }
+      const store = await getReportStore();
+      if (!await store.manage(Number(reportRoute[1]),account._id,changes)) {
+        return json(res,404,{error:'Report unavailable.'});
+      }
+      notifyReportChange();
+      return json(res,200,{ok:true});
+    }
+    if (req.method !== 'GET') return json(res,405,{error:'Method unavailable.'});
     if (reportRoute) {
       const report = await (await getReportStore()).get(Number(reportRoute[1]),reportVisitor(req),req);
       return report ? json(res,200,report) : json(res,404,{error:'Report unavailable.'});
