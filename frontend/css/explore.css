@@ -468,7 +468,9 @@
 .live-report-copy .post-location { justify-self: start; padding: 0; }
 .live-report-tags, .live-report-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
 .live-report-actions { grid-column: 1 / -1; border-top: 1px solid #285436; padding-top: .65rem; }
-.live-report-media { display: grid; align-content: start; gap: .45rem; min-width: 0; }
+.live-report-media { position: relative; display: grid; align-content: start; gap: .45rem; min-width: 0; }
+.live-report-media > .live-report-menu { position: absolute; inset: .45rem .45rem auto auto; }
+.live-report-media > .live-report-menu > summary { background: #092419; color: #f1ffe9; }
 .live-report-media img, .live-report-media video {
   display: block;
   width: 100%;
@@ -479,8 +481,10 @@
 }
 .live-like { display: inline-flex; width: fit-content; color: var(--text-dark-surface); font-size: .85rem; }
 .live-like[hidden] { display: none; }
-.live-photo-button { position: relative; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
-.live-photo-button span { position: absolute; right: .4rem; bottom: .4rem; padding: .2rem .45rem; border-radius: .4rem; background: #071a11; color: #fff; font-size: .75rem; }
+.live-report-media .photo-open img { height: clamp(8rem, 22vw, 11.25rem); object-position: center; }
+.live-photo-slider { min-width: 0; }
+.live-photo-slider .gallery-controls { justify-content: center; padding-top: .35rem; }
+.live-photo-slider .gallery-controls button { width: 2.5rem; height: 2.5rem; }
 @media (min-width: 760px) {
   .live-report-card:has(.live-report-media) { grid-template-columns: minmax(0,1fr) clamp(220px,29%,340px); }
 }

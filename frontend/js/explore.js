@@ -264,7 +264,6 @@ if (sharedReportsEnabled) {
   const byline = document.createElement('header');
   byline.className = 'live-report-header';
   byline.append(author);
-  if (record.canManage) byline.append(reportMenu(record,card));
   copy.append(location,title,tags,description);
   card.append(byline,copy);
   const gallery = document.createElement('div');
@@ -285,18 +284,31 @@ if (sharedReportsEnabled) {
     }
   }
   if (photos.length) {
-      const button=document.createElement('button');
-      button.type='button';
-      button.className='live-photo-button';
-      button.setAttribute('aria-label','View report photos (' + photos.length + ')');
-      button.append(photos[0]);
-      if (photos.length > 1) {
-        const count = document.createElement('span');
-        count.textContent = photos.length + ' photos';
-        button.append(count);
-      }
-      button.addEventListener('click',()=>showExplorePhotos(photos,0));
-      gallery.prepend(button);
+    const slides = photos.map((photo,index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'photo-open';
+      button.setAttribute('aria-label', 'Enlarge photo ' + (index + 1) + ' of ' + photos.length);
+      photo.draggable = false;
+      button.append(photo);
+      button.addEventListener('click', () => showExplorePhotos(photos,index));
+      return button;
+    });
+    if (slides.length === 1) {
+      gallery.prepend(slides[0]);
+    } else {
+      const slider = document.createElement('div');
+      slider.className = 'live-photo-slider';
+      slider.innerHTML = '<div class="post-slides" tabindex="0" role="region" aria-label="Report photos"></div><div class="gallery-controls"><button type="button" data-gallery-step="-1" aria-label="Previous photo">‹</button><span class="gallery-count"></span><button type="button" data-gallery-step="1" aria-label="Next photo">›</button></div>';
+      slider.querySelector('.post-slides').append(...slides);
+      gallery.prepend(slider);
+      setupExploreGallery(slider);
+    }
+  }
+  if (record.canManage) {
+    const menu = reportMenu(record,card);
+    if (gallery.childElementCount) gallery.prepend(menu);
+    else byline.append(menu);
   }
   if (gallery.childElementCount) card.append(gallery);
   card.append(actions);
