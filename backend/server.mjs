@@ -233,7 +233,78 @@ export async function handleRequest(req,res) {
       notifyReportChange();
       return json(res,200,{ok:true});
     }
+    const resolveRoute = path.match(/^\/api\/reports\/(\d+)\/resolve$/);
+    if (req.method === 'POST' && resolveRoute) {
+      const {db} = await communityStore();
+      const account = await accountForRequest(req, db);
+      if (!account) return json(res, 401, {error: 'Sign in to resolve your report.'});
+      const id = Number(resolveRoute[1]);
+      const body = await readBody(req);
+      if (!body || typeof body !== 'object') return json(res, 400, {error: 'Invalid resolution payload.'});
+
+      let afterPhotoFile = null;
+      if (body.afterPhoto && typeof body.afterPhoto.data === 'string') {
+        const content = Buffer.from(body.afterPhoto.data, 'base64');
+        if (content.length > 15 * 1024 * 1024) return json(res, 413, {error: 'Proof photo exceeds 15 MB.'});
+        afterPhotoFile = {
+          type: body.afterPhoto.type || 'image/jpeg',
+          content,
+          hash: createHash('sha256').update(content).digest('hex')
+        };
+      } else if (typeof body.afterImage === 'string' && body.afterImage.startsWith('data:image/')) {
+        const match = body.afterImage.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+        if (match) {
+          const content = Buffer.from(match[2], 'base64');
+          if (content.length <= 15 * 1024 * 1024) {
+            afterPhotoFile = {
+              type: match[1],
+              content,
+              hash: createHash('sha256').update(content).digest('hex')
+            };
+          }
+        }
+      }
+
+      const store = await getReportStore();
+      const updated = await store.resolveReport(id, account._id, body, afterPhotoFile);
+      if (!updated) return json(res, 404, {error: 'Report unavailable or not owned by you.'});
+      notifyReportChange();
+      return json(res, 200, {ok: true, status: 'resolved', report: updated});
+    }
     if (req.method !== 'GET') return json(res,405,{error:'Method unavailable.'});
+    if (path === '/api/resolved-feed') {
+      const params = new URL(req.url, 'http://localhost').searchParams;
+      const city = params.get('city') || '';
+      const category = params.get('category') || '';
+      const timeframe = params.get('timeframe') || '';
+      const store = await getReportStore();
+      const items = await store.resolvedFeed({
+        city,
+        category,
+        timeframe,
+        visitor: reportVisitor(req),
+        req
+      });
+      return json(res, 200, { items });
+    }
+    if (path === '/api/user/me/activity') {
+      const {db} = await communityStore();
+      const account = await accountForRequest(req, db);
+      if (!account) return json(res, 401, {error: 'Sign in to view your activity.'});
+      const store = await getReportStore();
+      const activity = await store.userActivity(account._id, reportVisitor(req), req);
+      return json(res, 200, {
+        user: {
+          id: String(account._id),
+          name: account.name || 'Citizen User',
+          email: account.email || '',
+          photo: account.photo || '',
+          city: account.city || '',
+          state: account.state || ''
+        },
+        ...activity
+      });
+    }
     if (reportRoute) {
       const report = await (await getReportStore()).get(Number(reportRoute[1]),reportVisitor(req),req);
       return report ? json(res,200,report) : json(res,404,{error:'Report unavailable.'});

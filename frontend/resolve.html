@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Resolved Issues | EBFK-PUBLIC</title>
+  <meta name="description" content="Explore verified community problems resolved by municipal authorities and active citizens.">
+  <link rel="icon" type="image/png" href="assets/images/favicon.png">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/account.css">
+  <link rel="stylesheet" href="css/resolve.css">
+  <script src="js/navigation.js" defer></script>
+  <script src="js/account.js" defer></script>
+  <script src="js/dropdown.js" defer></script>
+  <script src="js/resolve-modal.js" defer></script>
+  <script src="js/resolve.js" defer></script>
+</head>
+<body class="resolve-view">
+  <!-- Standard Site Header Navigation -->
+  <header class="site-header" id="home">
+    <a class="brand" href="index.html#home" aria-label="EBFK-PUBLIC home">
+      <img src="assets/images/logo.webp" alt="EBFK-PUBLIC Logo">
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="header-menu">
+      <i data-icon="menu"></i> Menu
+    </button>
+    <div class="header-menu" id="header-menu">
+      <div class="nav-scroll">
+        <button class="nav-arrow" type="button" data-scroll="-1" aria-label="Scroll navigation left" aria-controls="main-nav"><i data-icon="left"></i></button>
+        <nav id="main-nav" aria-label="Main navigation">
+          <a href="index.html#home"><i data-icon="home"></i> Home</a>
+          <a href="explore.html"><i data-icon="layers"></i> City Problem</a>
+          <a href="leaderboard.html"><i data-icon="trophy"></i> Leaderboard</a>
+          <a href="opinion.html"><i data-icon="opinion"></i> Opinion</a>
+          <a href="resolve.html" aria-current="page"><i data-icon="check-circle"></i> Resolved</a>
+        </nav>
+        <button class="nav-arrow" type="button" data-scroll="1" aria-label="Scroll navigation right" aria-controls="main-nav"><i data-icon="right"></i></button>
+      </div>
+    </div>
+    <div class="header-account">
+      <div class="header-account-buttons">
+        <button class="pill bright" type="button" data-account-view="signup" aria-haspopup="dialog">Sign Up</button>
+      </div>
+      <button class="profile-button" type="button" aria-label="Your profile" aria-haspopup="dialog" hidden><i data-icon="user"></i></button>
+    </div>
+  </header>
+
+  <!-- Main Resolved Issues Feed -->
+  <main class="resolve-page" aria-labelledby="resolve-page-title">
+    <header class="resolve-intro">
+      <div class="resolve-header-row">
+        <div>
+          <h1 id="resolve-page-title"><i data-icon="check-circle"></i> Resolved Issues</h1>
+          <p>Browse verified community problems successfully repaired and resolved by authorities and citizens.</p>
+        </div>
+        <div>
+          <span class="resolve-stats-badge" id="resolved-count-badge">Loading…</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Top Filter Bar (Exact Screenshot Reproduction) -->
+    <section class="resolve-filter-bar" aria-label="Filter resolved issues">
+      <!-- Pill 1: Location Filter -->
+      <div class="resolve-filter-pill">
+        <select id="resolve-filter-city" aria-label="Filter by City">
+          <option value="Patna" data-my-city selected>📍 My City (Patna)</option>
+          <option value="all">📍 All Cities</option>
+          <option value="Patna">📍 Patna</option>
+          <option value="Gaya">📍 Gaya</option>
+          <option value="Muzaffarpur">📍 Muzaffarpur</option>
+          <option value="Delhi">📍 Delhi</option>
+          <option value="Mumbai">📍 Mumbai</option>
+          <option value="Bengaluru">📍 Bengaluru</option>
+        </select>
+        <span class="pill-caret">&#9662;</span>
+      </div>
+
+      <!-- Pill 2: Timeframe Filter -->
+      <div class="resolve-filter-pill">
+        <select id="resolve-filter-timeframe" aria-label="Filter by Timeframe">
+          <option value="this-month" selected>📅 This Month</option>
+          <option value="this-week">📅 This Week</option>
+          <option value="all-time">📅 All Time</option>
+        </select>
+        <span class="pill-caret">&#9662;</span>
+      </div>
+
+      <!-- Pill 3: Category Filter -->
+      <div class="resolve-filter-pill">
+        <select id="resolve-filter-category" aria-label="Filter by Category">
+          <option value="all" selected>⊞ All Categories</option>
+          <option value="Roads">⊞ Roads &amp; Footpaths</option>
+          <option value="Sanitation">⊞ Sanitation &amp; Garbage</option>
+          <option value="Streetlights">⊞ Streetlights &amp; Electricity</option>
+          <option value="Water">⊞ Water &amp; Drainage</option>
+          <option value="Traffic">⊞ Traffic &amp; Safety</option>
+          <option value="Parks">⊞ Parks &amp; Environment</option>
+        </select>
+        <span class="pill-caret">&#9662;</span>
+      </div>
+    </section>
+
+    <!-- Feed Status -->
+    <p id="resolved-feed-status" class="form-status" role="status"></p>
+
+    <!-- Resolved Cards Feed List -->
+    <section class="resolved-feed" id="resolved-feed-list" aria-live="polite">
+      <!-- Injected via resolve.js -->
+    </section>
+  </main>
+</body>
+</html>

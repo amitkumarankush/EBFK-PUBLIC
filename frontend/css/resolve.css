@@ -1,0 +1,430 @@
+/* Global Resolved Issues Page Styles */
+.resolve-page {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 1.5rem clamp(1rem, 3vw, 2.5rem) 4rem;
+  color: #f1ffe9;
+}
+
+.resolve-intro {
+  margin-bottom: 2rem;
+}
+
+.resolve-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.resolve-intro h1 {
+  margin: 0 0 0.35rem;
+  font-size: clamp(1.8rem, 4vw, 2.4rem);
+  font-weight: 800;
+  color: #f1ffe9;
+  letter-spacing: -0.02em;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.resolve-intro h1 i {
+  color: #22c55e;
+  width: 2rem;
+  height: 2rem;
+}
+
+.resolve-intro p {
+  margin: 0;
+  color: #a3c9a8;
+  font-size: clamp(0.95rem, 1.8vw, 1.05rem);
+  max-width: 60ch;
+}
+
+.resolve-stats-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.95rem;
+  border-radius: 9999px;
+  background: rgba(34, 197, 94, 0.12);
+  border: 1px solid #22c55e;
+  color: #86efac;
+  font-size: 0.88rem;
+  font-weight: 700;
+  box-shadow: 0 0 12px rgba(34, 197, 94, 0.2);
+}
+
+/* 2. Top Filter Bar (Exact Screenshot Reproduction) */
+.resolve-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 2.25rem;
+}
+
+.resolve-filter-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: rgba(8, 23, 14, 0.75);
+  backdrop-filter: blur(8px);
+  border: 1px solid #1f5e36;
+  border-radius: 9999px;
+  padding: 0.55rem 1.15rem;
+  color: #f1ffe9;
+  font-size: 0.92rem;
+  font-weight: 600;
+  box-shadow: 0 0 10px rgba(34, 197, 94, 0.25);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.resolve-filter-pill:hover,
+.resolve-filter-pill:focus-within {
+  border-color: #22c55e;
+  background: #0c3321;
+  box-shadow: 0 0 14px rgba(34, 197, 94, 0.35);
+}
+
+.resolve-filter-pill i {
+  color: #4ade80;
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+}
+
+.resolve-filter-pill select {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  border: 0;
+  color: #f1ffe9;
+  font: inherit;
+  font-weight: 600;
+  padding-right: 1.25rem;
+  cursor: pointer;
+  outline: none !important;
+}
+
+.resolve-filter-pill select option {
+  background: #082619;
+  color: #f1ffe9;
+}
+
+.resolve-filter-pill .pill-caret {
+  position: absolute;
+  right: 0.85rem;
+  pointer-events: none;
+  color: #8da995;
+  font-size: 0.75rem;
+}
+
+/* 3. Resolved Feed & Cards */
+.resolved-feed {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.resolved-card {
+  display: grid;
+  grid-template-columns: minmax(280px, 380px) 1fr;
+  gap: 1.5rem;
+  padding: 1.35rem;
+  background: #08170e;
+  border: 1px solid rgba(40, 167, 69, 0.45);
+  box-shadow: 0 0 16px rgba(34, 197, 94, 0.12);
+  border-radius: 1.25rem;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  position: relative;
+}
+
+.resolved-card:hover {
+  transform: translateY(-2px);
+  border-color: #22c55e;
+  box-shadow: 0 0 22px rgba(34, 197, 94, 0.22);
+}
+
+/* Dual Images Container (Left) */
+.resolved-duo-media {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+  align-items: center;
+  align-self: start;
+}
+
+.resolved-photo-wrap {
+  position: relative;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  background: #05140b;
+  border: 1px solid #1a422a;
+}
+
+.resolved-photo-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  cursor: pointer;
+  transition: transform 0.3s ease;
+}
+
+.resolved-photo-wrap:hover img {
+  transform: scale(1.04);
+}
+
+.badge-before {
+  position: absolute;
+  bottom: 0.5rem;
+  left: 0.5rem;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.2rem 0.6rem;
+  border-radius: 9999px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.badge-after {
+  position: absolute;
+  bottom: 0.5rem;
+  left: 0.5rem;
+  background: #84cc16;
+  color: #0c2b12;
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.2rem 0.6rem;
+  border-radius: 9999px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+/* Right Content Area */
+.resolved-card-content {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.resolved-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.resolved-title-left {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.resolved-title-left i {
+  color: #22c55e;
+  width: 1.35rem;
+  height: 1.35rem;
+  flex: none;
+}
+
+.resolved-title-left h3 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #f1ffe9;
+  line-height: 1.3;
+}
+
+.resolved-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid #22c55e;
+  border-radius: 9999px;
+  color: #4ade80;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: rgba(34, 197, 94, 0.12);
+  box-shadow: 0 0 10px rgba(34, 197, 94, 0.2);
+  flex: none;
+}
+
+.resolved-location-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+  color: #a3c9a8;
+}
+
+.resolved-location-row i {
+  color: #4ade80;
+  width: 1em;
+  height: 1em;
+}
+
+.resolved-desc-row {
+  margin: 0;
+  font-size: 0.94rem;
+  color: #d1e7d4;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.resolved-authority-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #86efac;
+  background: rgba(16, 53, 31, 0.55);
+  border: 1px solid #1f5e36;
+  border-radius: 0.45rem;
+  padding: 0.3rem 0.65rem;
+  width: fit-content;
+}
+
+.resolved-authority-tag i {
+  color: #22c55e;
+}
+
+/* Footer Meta & Action Row */
+.resolved-footer-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  border-top: 1px solid #143522;
+  padding-top: 0.75rem;
+  margin-top: auto;
+  flex-wrap: wrap;
+}
+
+.resolved-meta-dates {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  font-size: 0.82rem;
+  flex-wrap: wrap;
+}
+
+.resolved-date-reported {
+  color: #8da995;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.resolved-date-solved {
+  color: #4ade80;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.resolved-view-details-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.42rem 1.05rem;
+  border: 1px solid #22c55e;
+  border-radius: 9999px;
+  background: rgba(14, 43, 27, 0.6);
+  color: #f1ffe9;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.resolved-view-details-btn:hover {
+  background: #22c55e;
+  color: #05140b;
+  box-shadow: 0 0 14px rgba(34, 197, 94, 0.45);
+  transform: translateY(-1px);
+}
+
+/* Empty State */
+.resolved-empty-state {
+  text-align: center;
+  padding: 4rem 1.5rem;
+  border: 1px dashed #28734e;
+  border-radius: 1.25rem;
+  background: rgba(8, 23, 14, 0.4);
+}
+
+.resolved-empty-state i {
+  width: 48px;
+  height: 48px;
+  color: #4ade80;
+  margin-bottom: 0.75rem;
+}
+
+.resolved-empty-state h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1.3rem;
+  color: #f1ffe9;
+}
+
+.resolved-empty-state p {
+  margin: 0;
+  color: #8da995;
+  font-size: 0.95rem;
+}
+
+/* Detail Modal */
+.resolve-detail-dialog {
+  color-scheme: dark;
+  width: min(94vw, 44rem);
+  max-height: 92dvh;
+  padding: 1.75rem;
+  border: 1px solid #28734e;
+  border-radius: 1.25rem;
+  background: radial-gradient(ellipse at top left, #0e2d1d, #05180f 85%), #05180f;
+  color: #f1ffe9;
+  box-shadow: 0 0 28px rgba(34, 197, 94, 0.25), 0 12px 36px rgba(0, 0, 0, 0.7);
+  overflow-y: auto;
+}
+
+.resolve-detail-dialog::backdrop {
+  background: rgba(1, 15, 8, 0.85);
+  backdrop-filter: blur(6px);
+}
+
+.detail-duo-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin: 1.25rem 0;
+}
+
+.detail-duo-grid .resolved-photo-wrap {
+  aspect-ratio: 16 / 10;
+}
+
+@media (max-width: 768px) {
+  .resolved-card {
+    grid-template-columns: 1fr;
+  }
+  .detail-duo-grid {
+    grid-template-columns: 1fr;
+  }
+}

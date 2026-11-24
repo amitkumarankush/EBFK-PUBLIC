@@ -637,3 +637,195 @@ select.ebfk-native-hidden {
   right: 0;
   min-width: 180px;
 }
+
+/* Resolution Dialog Styling - Dark Forest Green Glassmorphism */
+.resolve-dialog {
+  color-scheme: dark;
+  width: min(94vw, 36rem);
+  max-height: 92dvh;
+  padding: 1.6rem;
+  border: 1px solid #28734e;
+  border-radius: 1.25rem;
+  background: radial-gradient(ellipse at top left, #0e2d1d, #05180f 85%), #05180f;
+  color: #f1ffe9;
+  box-shadow: 0 0 24px rgba(34, 197, 94, 0.22), 0 12px 36px rgba(0, 0, 0, 0.6);
+  overflow-y: auto;
+}
+.resolve-dialog::backdrop {
+  background: rgba(1, 15, 8, 0.85);
+  backdrop-filter: blur(6px);
+}
+.resolve-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+  margin-bottom: .25rem;
+}
+.resolve-title-row h2 {
+  margin: 0;
+  font-size: 1.35rem;
+  color: #aef653;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+.resolve-title-row h2 i {
+  color: #4ade80;
+}
+.resolve-dialog-subtext {
+  margin: .25rem 0 .75rem;
+  color: #a3c9a8;
+  font-size: .88rem;
+  line-height: 1.4;
+}
+.target-card-mini {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  padding: .65rem;
+  border: 1px solid #1f5e36;
+  border-radius: .75rem;
+  background: #082113;
+  margin: .65rem 0 1rem;
+}
+.target-card-mini .target-thumb {
+  width: 54px;
+  height: 54px;
+  border-radius: .5rem;
+  object-fit: cover;
+  border: 1px solid #2e6840;
+  flex: none;
+}
+.target-card-mini .target-info {
+  display: grid;
+  gap: .15rem;
+  min-width: 0;
+}
+.target-card-mini .target-category {
+  font-size: .74rem;
+  color: #84cc16;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .03em;
+}
+.target-card-mini .target-title {
+  margin: 0;
+  font-size: .92rem;
+  color: #f1ffe9;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.target-card-mini .target-loc {
+  font-size: .78rem;
+  color: #8da995;
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+}
+.resolve-dialog-form {
+  display: grid;
+  gap: .9rem;
+}
+.resolve-field-group {
+  display: grid;
+  gap: .35rem;
+}
+.resolve-field-label {
+  font-size: .88rem;
+  font-weight: 600;
+  color: #d1f586;
+}
+.resolve-upload-box {
+  border: 2px dashed #28734e;
+  border-radius: .85rem;
+  padding: 1.15rem;
+  text-align: center;
+  background: #071c12;
+  cursor: pointer;
+  transition: all .2s ease;
+  position: relative;
+}
+.resolve-upload-box:hover,
+.resolve-upload-box.is-dragging {
+  border-color: #4ade80;
+  background: #0d2e1f;
+}
+.resolve-upload-prompt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .35rem;
+  color: #bed2c0;
+}
+.resolve-upload-prompt i {
+  color: #4ade80;
+  width: 32px;
+  height: 32px;
+}
+.resolve-upload-prompt .prompt-text {
+  font-weight: 600;
+  font-size: .92rem;
+  color: #f1ffe9;
+}
+.resolve-upload-prompt .prompt-sub {
+  font-size: .78rem;
+  color: #8da995;
+}
+.resolve-preview-container {
+  position: relative;
+  border-radius: .75rem;
+  overflow: hidden;
+  max-height: 220px;
+  border: 1px solid #366d42;
+}
+.resolve-preview-container img {
+  width: 100%;
+  max-height: 220px;
+  object-fit: cover;
+  display: block;
+}
+.resolve-remove-photo-btn {
+  position: absolute;
+  top: .5rem;
+  right: .5rem;
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background .2s;
+}
+.resolve-remove-photo-btn:hover {
+  background: #dc2626;
+}
+.resolve-input,
+.resolve-textarea {
+  width: 100%;
+  border: 1px solid #366d42;
+  border-radius: .55rem;
+  background: #071f13;
+  color: #f1ffe9;
+  padding: .6rem .8rem;
+  font-size: .9rem;
+  outline: none !important;
+  box-sizing: border-box;
+}
+.resolve-input:focus,
+.resolve-textarea:focus {
+  border-color: #4ade80;
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.2);
+}
+.resolve-form-actions {
+  display: flex;
+  gap: .75rem;
+  justify-content: flex-end;
+  margin-top: .6rem;
+}
+

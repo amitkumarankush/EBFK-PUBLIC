@@ -57,7 +57,8 @@ document.body.insertAdjacentHTML('beforeend', `
       <input class="visually-hidden" type="file" id="profile-photo" accept="image/png,image/jpeg,image/webp">
     </label>
     <p id="profile-photo-status" class="form-status" role="status"></p>
-    <div class="profile-actions">
+    <div class="profile-actions" style="display:flex;gap:.5rem;justify-content:space-between;align-items:center;margin-top:.75rem;">
+      <a href="profile.html" class="pill bright" style="display:inline-flex;align-items:center;gap:.35rem;text-decoration:none;"><i data-icon="user"></i> Full Profile</a>
       <button class="pill outline" type="button" data-sign-out>Sign Out</button>
     </div>
   </dialog>

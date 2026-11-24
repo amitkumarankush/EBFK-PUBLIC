@@ -112,14 +112,116 @@ export function getReportStore() {
           {riskLevel:{$lt:risk}},{riskLevel:risk,verified:{$lt:verified}},
           {riskLevel:risk,verified,_id:{$lt:id}}
         ]} : {};
-        const rows=await reports.find({...visibleReport,...after}).sort({riskLevel:-1,verified:-1,_id:-1}).limit(pageSize+1).toArray();
+        const rows=await reports.find({...visibleReport,...after,status:{$ne:'resolved'}}).sort({riskLevel:-1,verified:-1,_id:-1}).limit(pageSize+1).toArray();
         const page=rows.slice(0,pageSize), last=page.at(-1);
         return {items:await expose(page,visitor,req),next:rows.length>pageSize ? [last.riskLevel,last.verified,last._id].join(':') : null};
       },
       async topics(city,state,visitor) {
-        const rows=await reports.find({...visibleReport,cityKey:key(city),stateKey:key(state)})
+        const rows=await reports.find({...visibleReport,status:{$ne:'resolved'},cityKey:key(city),stateKey:key(state)})
           .sort({riskLevel:-1,likeCount:-1,_id:-1}).limit(10).toArray();
         return expose(rows,visitor);
+      },
+      async resolveReport(id, accountId, resolutionData, afterPhotoFile) {
+        return serialize(async () => {
+          const report = await reports.findOne({_id:id, ...visibleReport});
+          if (!report) return null;
+          if (accountId && report.accountId && !report.accountId.equals(accountId)) {
+            const err = new Error('Only the original reporter can mark this issue as resolved.');
+            err.status = 403;
+            throw err;
+          }
+          let afterImageUrl = resolutionData.afterImage || '';
+          if (afterPhotoFile && afterPhotoFile.content) {
+            const mediaId = await allocate('media');
+            if (cloud && afterPhotoFile.type?.startsWith('image/')) {
+              try {
+                const photo = await cloud.upload(afterPhotoFile);
+                await photoAssets.insertOne({_id:mediaId, ...photo});
+                afterImageUrl = '/api/media/' + mediaId;
+              } catch (e) {
+                console.error('Cloudinary resolution upload fallback to GridFS:', e);
+              }
+            }
+            if (!afterImageUrl) {
+              await pipeline(
+                Readable.from([afterPhotoFile.content]),
+                bucket.openUploadStreamWithId(mediaId, String(mediaId), {metadata:{type:afterPhotoFile.type || 'image/jpeg'}})
+              );
+              afterImageUrl = '/api/media/' + mediaId;
+            }
+          }
+          const resolvedData = {
+            afterImage: afterImageUrl,
+            solvedBy: resolutionData.solvedBy?.trim() || 'Authorities',
+            resolvedAt: Number(resolutionData.resolvedAt) || Date.now(),
+            remarks: resolutionData.remarks?.trim() || ''
+          };
+          const update = {
+            $set: {
+              status: 'resolved',
+              resolvedData,
+              updatedAt: Date.now()
+            }
+          };
+          await reports.updateOne({_id:id}, update);
+          const updatedRow = await reports.findOne({_id:id});
+          return updatedRow ? (await expose([updatedRow], undefined, undefined, true))[0] : null;
+        });
+      },
+      async resolvedFeed({ city, category, timeframe, visitor, req } = {}) {
+        const filter = {
+          ...visibleReport,
+          status: 'resolved'
+        };
+        if (city && city.trim().toLowerCase() !== 'all' && city.trim().toLowerCase() !== 'all cities') {
+          filter.cityKey = key(city);
+        }
+        if (category && category.trim().toLowerCase() !== 'all' && category.trim().toLowerCase() !== 'all categories') {
+          filter.category = new RegExp('^' + category.trim() + '$', 'i');
+        }
+        const now = Date.now();
+        if (timeframe === 'this-week') {
+          filter['resolvedData.resolvedAt'] = { $gte: now - 7 * day };
+        } else if (timeframe === 'this-month') {
+          filter['resolvedData.resolvedAt'] = { $gte: now - 30 * day };
+        }
+        const rows = await reports.find(filter).sort({'resolvedData.resolvedAt': -1, _id: -1}).limit(60).toArray();
+        return expose(rows, visitor, req, true);
+      },
+      async userActivity(accountId, visitor, req) {
+        const [activeRows, resolvedRows, opinionsRows] = await Promise.all([
+          reports.find({ ...visibleReport, accountId, status: { $ne: 'resolved' } }).sort({ _id: -1 }).toArray(),
+          reports.find({ ...visibleReport, accountId, status: 'resolved' }).sort({ 'resolvedData.resolvedAt': -1, _id: -1 }).toArray(),
+          db.collection('opinions').find({ accountId, deleted: { $ne: true } }).sort({ _id: -1 }).toArray()
+        ]);
+        const [activeExposed, resolvedExposed] = await Promise.all([
+          expose(activeRows, visitor, req, true),
+          expose(resolvedRows, visitor, req, true)
+        ]);
+        const opinions = opinionsRows.map(op => ({
+          id: String(op._id),
+          title: op.title || '',
+          content: op.content || '',
+          category: op.category || '',
+          location: op.location || '',
+          city: op.city || '',
+          tags: op.tags || [],
+          supportsCount: op.supportsCount || 0,
+          commentsCount: op.commentsCount || 0,
+          createdAt: op.createdAt ? new Date(op.createdAt).getTime() : Date.now(),
+          author: op.author || 'Citizen Contributor',
+          authorAvatar: op.authorAvatar || ''
+        }));
+        return {
+          reports: activeExposed,
+          resolved: resolvedExposed,
+          opinions,
+          stats: {
+            totalReports: activeRows.length + resolvedRows.length,
+            opinionsShared: opinionsRows.length,
+            issuesResolved: resolvedRows.length
+          }
+        };
       },
       async toggleLike(id,visitor) {
         return serialize(async()=>{
@@ -235,7 +337,7 @@ export function getReportStore() {
               }
               await reports.updateOne({_id:id},update);
             } else {
-              await reports.insertOne({_id:id,...record,evidence,reportCount:1,likeCount:0,riskLevel:0,
+              await reports.insertOne({_id:id,...record,status:'open',evidence,reportCount:1,likeCount:0,riskLevel:0,
                 cityKey:key(record.city),stateKey:key(record.state),verified:Number(record.verification.status==='verified')});
             }
             return {id,merged:Boolean(match)};

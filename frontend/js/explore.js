@@ -136,9 +136,24 @@ if (sharedReportsEnabled) {
   function reportMenu(record, card) {
     const menu = document.createElement('details');
     menu.className = 'live-report-menu';
-    menu.innerHTML = '<summary aria-label="Report actions" title="Report actions"><i data-icon="dots"></i></summary><div><button type="button">Edit report</button><button type="button">Delete report</button></div>';
+    menu.innerHTML = '<summary aria-label="Report actions" title="Report actions"><i data-icon="dots"></i></summary><div><button type="button" class="menu-action-resolve" style="color:#6ee7b7;font-weight:600;"><i data-icon="check-circle"></i> Mark as Resolved</button><button type="button"><i data-icon="edit"></i> Edit report</button><button type="button" style="color:#ffb7ae;"><i data-icon="trash"></i> Delete report</button></div>';
     window.renderIcons?.(menu);
-    const [edit, remove] = menu.querySelectorAll('button');
+    const [resolveBtn, edit, remove] = menu.querySelectorAll('button');
+
+    resolveBtn.addEventListener('click', () => {
+      menu.open = false;
+      if (typeof window.openResolutionModal === 'function') {
+        window.openResolutionModal(record, () => {
+          removedReports.add(record.id);
+          const currentCard = displayed.get(record.id)?.card ?? card;
+          currentCard?.remove();
+          displayed.delete(record.id);
+          loadExploreBatch();
+          status.textContent = 'Report marked as resolved! ✓';
+        });
+      }
+    });
+
     const dialog = document.createElement('dialog');
     dialog.className = 'live-report-editor';
     dialog.setAttribute('aria-label','Edit report');
@@ -488,6 +503,15 @@ if (sharedReportsEnabled) {
       loadExploreBatch();
     });
   }
+  window.addEventListener('ebfk-report-resolved', ({ detail }) => {
+    if (detail?.id) {
+      removedReports.add(detail.id);
+      const entry = displayed.get(detail.id);
+      entry?.card?.remove();
+      displayed.delete(detail.id);
+      updateExploreCities();
+    }
+  });
   window.addEventListener('ebfk-account-change', event => {
     // The first feed request already uses the session cookie checked during account restore.
     if (!event.detail?.initialSync) loadExploreBatch();
