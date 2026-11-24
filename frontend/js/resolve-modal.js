@@ -315,4 +315,259 @@
 
     dialog.showModal();
   };
+
+  // Reusable Full Report Editor Modal (Title, Description, Category, Location & Photos)
+  let editReportDialog = null;
+  let editingReport = null;
+  let editSavedCallback = null;
+  let keptUrls = [];
+  let pendingNewPhotos = []; // { type, data, preview }
+
+  function ensureEditReportModal() {
+    if (editReportDialog && document.body.contains(editReportDialog)) return editReportDialog;
+
+    editReportDialog = document.createElement('dialog');
+    editReportDialog.id = 'edit-report-full-dialog';
+    editReportDialog.className = 'resolve-dialog';
+    editReportDialog.setAttribute('aria-labelledby', 'edit-report-full-title');
+
+    editReportDialog.innerHTML = `
+      <div class="resolve-dialog-content">
+        <div class="resolve-dialog-header">
+          <div class="resolve-title-row">
+            <h2 id="edit-report-full-title"><i data-icon="edit"></i> Edit Report</h2>
+            <button class="close" type="button" data-edit-report-close aria-label="Close">×</button>
+          </div>
+          <p class="resolve-dialog-subtext">Update report title, description, category, location details, or photos.</p>
+        </div>
+
+        <form id="edit-report-full-form" class="resolve-dialog-form">
+          <div class="resolve-field-group">
+            <label for="edit-report-title-input" class="resolve-field-label"><strong>Title *</strong></label>
+            <input type="text" id="edit-report-title-input" name="title" class="resolve-input" maxlength="200" required>
+          </div>
+
+          <div class="resolve-field-group">
+            <label for="edit-report-desc-input" class="resolve-field-label"><strong>Description *</strong></label>
+            <textarea id="edit-report-desc-input" name="description" class="resolve-textarea" rows="4" maxlength="5000" required></textarea>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.75rem;">
+            <div class="resolve-field-group">
+              <label for="edit-report-category-input" class="resolve-field-label"><strong>Category</strong></label>
+              <select id="edit-report-category-input" name="category" class="resolve-input">
+                <option value="Roads">Roads (Pothole / Damage)</option>
+                <option value="Waste">Garbage / Waste</option>
+                <option value="Waterlogging">Waterlogging (Flood)</option>
+                <option value="Sewer / Drainage">Sewer / Drainage</option>
+                <option value="Streetlights">Streetlight</option>
+                <option value="Water">Water Supply</option>
+                <option value="Air pollution">Air Pollution</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div class="resolve-field-group">
+              <label for="edit-report-location-input" class="resolve-field-label"><strong>Area / Landmark</strong></label>
+              <input type="text" id="edit-report-location-input" name="location" class="resolve-input" maxlength="120" placeholder="Street, landmark, colony">
+            </div>
+          </div>
+
+          <div class="resolve-field-group">
+            <label class="resolve-field-label"><strong>Photos *</strong></label>
+            <div id="edit-report-photos-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(95px,1fr));gap:.55rem;margin-bottom:.5rem;"></div>
+            <label class="pill outline" for="edit-report-add-photo" style="display:inline-flex;align-items:center;gap:.4rem;width:fit-content;cursor:pointer;font-size:.84rem;">
+              <i data-icon="camera"></i> Add / Replace Photo
+              <input type="file" id="edit-report-add-photo" accept="image/jpeg,image/png,image/webp" multiple class="visually-hidden">
+            </label>
+          </div>
+
+          <p id="edit-report-full-status" class="form-status" role="status"></p>
+
+          <div class="resolve-form-actions">
+            <button type="submit" class="pill bright" id="edit-report-save-btn">
+              <i data-icon="check"></i> Save Changes
+            </button>
+            <button type="button" class="pill outline" data-edit-report-close>Cancel</button>
+          </div>
+        </form>
+      </div>
+    `;
+
+    document.body.appendChild(editReportDialog);
+    window.renderIcons?.(editReportDialog);
+
+    editReportDialog.querySelectorAll('[data-edit-report-close]').forEach(btn => {
+      btn.addEventListener('click', () => editReportDialog.close());
+    });
+
+    const photosGrid = editReportDialog.querySelector('#edit-report-photos-grid');
+    const photoInput = editReportDialog.querySelector('#edit-report-add-photo');
+    const form = editReportDialog.querySelector('#edit-report-full-form');
+    const statusMsg = editReportDialog.querySelector('#edit-report-full-status');
+    const saveBtn = editReportDialog.querySelector('#edit-report-save-btn');
+
+    function renderEditPhotosGrid() {
+      photosGrid.innerHTML = '';
+      const allPreviews = [
+        ...keptUrls.map((url, idx) => ({ kind: 'kept', idx, src: url })),
+        ...pendingNewPhotos.map((p, idx) => ({ kind: 'new', idx, src: p.preview }))
+      ];
+      for (const item of allPreviews) {
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'position:relative;border-radius:.55rem;overflow:hidden;border:1px solid #366d42;aspect-ratio:4/3;background:#05140b;';
+        wrap.innerHTML = `
+          <img src="${item.src}" alt="Report photo preview" style="width:100%;height:100%;object-fit:cover;display:block;">
+          <button type="button" aria-label="Remove photo" style="position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.78);color:#fff;font-size:11px;cursor:pointer;display:grid;place-items:center;">✕</button>
+        `;
+        wrap.querySelector('button').addEventListener('click', () => {
+          if (item.kind === 'kept') keptUrls.splice(item.idx, 1);
+          else pendingNewPhotos.splice(item.idx, 1);
+          renderEditPhotosGrid();
+        });
+        photosGrid.appendChild(wrap);
+      }
+    }
+
+    editReportDialog._renderPhotos = renderEditPhotosGrid;
+
+    photoInput.addEventListener('change', async () => {
+      const files = [...photoInput.files];
+      photoInput.value = '';
+      for (const file of files) {
+        if (!file.type.startsWith('image/')) continue;
+        if (keptUrls.length + pendingNewPhotos.length >= 6) {
+          statusMsg.textContent = 'Maximum 6 photos allowed.';
+          break;
+        }
+        try {
+          const optimized = await new Promise((resolve, reject) => {
+            const img = new Image();
+            const reader = new FileReader();
+            reader.onload = () => {
+              img.onload = () => {
+                const maxDim = 1600;
+                let { width, height } = img;
+                if (width > maxDim || height > maxDim) {
+                  if (width > height) {
+                    height = Math.round((height * maxDim) / width);
+                    width = maxDim;
+                  } else {
+                    width = Math.round((width * maxDim) / height);
+                    height = maxDim;
+                  }
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+                const format = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+                const dataUrl = canvas.toDataURL(format, 0.85);
+                resolve({ type: format, data: dataUrl.split(',')[1], preview: dataUrl });
+              };
+              img.onerror = reject;
+              img.src = reader.result;
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+          pendingNewPhotos.push(optimized);
+          renderEditPhotosGrid();
+          statusMsg.textContent = '';
+        } catch {
+          statusMsg.textContent = 'Could not read one of the selected photos.';
+        }
+      }
+    });
+
+    form.addEventListener('submit', async ev => {
+      ev.preventDefault();
+      if (!editingReport || saveBtn.disabled) return;
+      const title = form.elements.title.value.trim();
+      const description = form.elements.description.value.trim();
+      const category = form.elements.category.value;
+      const location = form.elements.location.value.trim();
+
+      if (!title || !description) {
+        statusMsg.textContent = 'Title and description are required.';
+        return;
+      }
+      if (keptUrls.length === 0 && pendingNewPhotos.length === 0) {
+        statusMsg.textContent = 'Please keep or upload at least one photo.';
+        return;
+      }
+
+      saveBtn.disabled = true;
+      statusMsg.style.color = '#86efac';
+      statusMsg.textContent = 'Saving changes…';
+
+      try {
+        const res = await fetch('/api/reports/' + editingReport.id, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title,
+            description,
+            category,
+            location,
+            keptEvidenceUrls: keptUrls,
+            newPhotos: pendingNewPhotos.map(p => ({ type: p.type, data: p.data }))
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not save report changes.');
+
+        const updatedReport = data.report || {
+          ...editingReport,
+          title,
+          description,
+          category,
+          location,
+          evidence: [
+            ...keptUrls.map(url => ({ type: 'image/jpeg', url })),
+            ...pendingNewPhotos.map(p => ({ type: p.type, url: p.preview }))
+          ]
+        };
+
+        if (typeof editSavedCallback === 'function') {
+          editSavedCallback(updatedReport);
+        }
+        window.dispatchEvent(new CustomEvent('ebfk-report-updated', { detail: { report: updatedReport } }));
+        editReportDialog.close();
+      } catch (err) {
+        statusMsg.style.color = '#ff6b6b';
+        statusMsg.textContent = err.message || 'Could not update report.';
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
+
+    return editReportDialog;
+  }
+
+  window.openEditReportModal = function(report, onSaved) {
+    if (!report) return;
+    editingReport = report;
+    editSavedCallback = onSaved;
+    keptUrls = (report.evidence || []).filter(e => e.type?.startsWith('image/') && e.url).map(e => e.url);
+    pendingNewPhotos = [];
+
+    const dialog = ensureEditReportModal();
+    const form = dialog.querySelector('#edit-report-full-form');
+    const statusMsg = dialog.querySelector('#edit-report-full-status');
+
+    form.elements.title.value = report.title || '';
+    form.elements.description.value = report.description || '';
+    const catSelect = form.elements.category;
+    if (catSelect) {
+      const hasOption = [...catSelect.options].some(o => o.value === report.category);
+      if (hasOption) catSelect.value = report.category;
+      else catSelect.value = 'Other';
+    }
+    form.elements.location.value = report.location || '';
+    statusMsg.textContent = '';
+
+    dialog._renderPhotos?.();
+    window.renderIcons?.(dialog);
+    dialog.showModal();
+  };
 })();

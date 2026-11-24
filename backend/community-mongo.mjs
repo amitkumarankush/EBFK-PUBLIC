@@ -228,10 +228,13 @@ export async function handleCommunity(req,res,url,json,notify,reportExists,confi
         const support=engagement.get(String(opinion._id)+':support');
         const bookmark=engagement.get(String(opinion._id)+':bookmark');
         const report=linkedReports.get(opinion.reportId);
+        const baseLinked = (report?.evidence ?? []).filter(media=>media.type?.startsWith('image/') && /^\/api\/media\/\d+$/.test(media.url)).map(media=>media.url);
+        const linkedPhotos = opinion.customImageRemoved ? [] : opinion.customImage ? [opinion.customImage] : baseLinked;
         return {...opinion,canManage:Boolean(viewer && accountId?.equals(viewer._id)),commentCount:discussions.get(String(opinion._id)) ?? 0,
           supports:support?.count ?? 0, supported:Boolean(viewer && support?.active), saved:Boolean(bookmark?.active),
           reportCategory:report?.category,
-          linkedPhotos:(report?.evidence ?? []).filter(media=>media.type?.startsWith('image/') && /^\/api\/media\/\d+$/.test(media.url)).map(media=>media.url),
+          image:opinion.customImageRemoved ? '' : (opinion.customImage || ''),
+          linkedPhotos,
           authorAvatar:typeof photo==='string' && photo.startsWith('https://') ? photo : ''};
       });
       return send(200,{items,next:rows.length>10 ? page.at(-1)._id : null});
@@ -282,11 +285,33 @@ export async function handleCommunity(req,res,url,json,notify,reportExists,confi
         const title=text(body.title,100),description=text(body.description,600);
         if (!title || !description) throw failure(400,'Title and description required.');
         changes={title,description,updatedAt:Date.now()};
+        const category=text(body.category,80);
+        if (category) changes.category=category;
+        const locationVal=text(body.location,100);
+        if (locationVal) changes.location=locationVal;
+        if (Array.isArray(body.tags)) {
+          changes.tags=[...new Set(body.tags.map(tag=>text(tag,35)).filter(Boolean))].slice(0,8);
+        }
+        if (typeof body.image==='string' && body.image.startsWith('data:image/')) {
+          const store = await (await import('./reports-mongo.mjs')).getReportStore();
+          const savedUrl = store?.saveMediaDataUrl ? await store.saveMediaDataUrl(body.image) : '';
+          if (savedUrl) {
+            changes.customImage = savedUrl;
+            changes.customImageRemoved = false;
+          }
+        } else if (body.imageRemoved === true) {
+          changes.customImage = '';
+          changes.customImageRemoved = true;
+        }
       }
       const edited=await collection('opinions').updateOne(filter,{$set:changes});
       if (!edited.matchedCount) throw failure(404,'Opinion unavailable.');
       notify();
-      return send(200,{});
+      return send(200,{
+        ok:true,
+        ...(changes.customImage !== undefined && {image:changes.customImage}),
+        ...(changes.customImageRemoved !== undefined && {imageRemoved:changes.customImageRemoved})
+      });
     }
     if (resource==='opinions' && ['support','bookmark','flag'].includes(nested) && parts.length===3 && ['GET','POST'].includes(method)) {
       const opinionId=objectId(id);

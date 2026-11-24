@@ -659,6 +659,8 @@
     const editImageFileInput = document.querySelector('#edit-image-file-input');
     const editImageRemoveBtn = document.querySelector('#edit-image-remove-btn');
     let currentEditingImageBase64 = '';
+    let editImageChanged = false;
+    let editImageRemoved = false;
 
     let currentTab = 'feed';
     const currentCityIssuesMap = new Map();
@@ -942,21 +944,52 @@
     if (editImageFileInput) {
       editImageFileInput.addEventListener('change', () => {
         const file = editImageFileInput.files[0];
+        editImageFileInput.value = '';
         if (!file) return;
         if (!file.type.startsWith('image/')) {
           showToast('Please select a valid image file (JPG, PNG, or WebP).');
           return;
         }
-        if (file.size > 5 * 1024 * 1024) {
-          showToast('Image size must be under 5 MB.');
+        if (file.size > 10 * 1024 * 1024) {
+          showToast('Image size must be under 10 MB.');
           return;
         }
         const reader = new FileReader();
         reader.onload = e => {
-          currentEditingImageBase64 = e.target.result;
-          editImagePreviewImg.src = currentEditingImageBase64;
-          editImagePreviewWrapper.hidden = false;
-          editImageUploadZone.hidden = true;
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 1400;
+            let { width, height } = img;
+            if (width > maxDim || height > maxDim) {
+              if (width > height) {
+                height = Math.round((height * maxDim) / width);
+                width = maxDim;
+              } else {
+                width = Math.round((width * maxDim) / height);
+                height = maxDim;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+            const format = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+            currentEditingImageBase64 = canvas.toDataURL(format, 0.85);
+            editImageChanged = true;
+            editImageRemoved = false;
+            editImagePreviewImg.src = currentEditingImageBase64;
+            editImagePreviewWrapper.hidden = false;
+            editImageUploadZone.hidden = true;
+          };
+          img.onerror = () => {
+            currentEditingImageBase64 = e.target.result;
+            editImageChanged = true;
+            editImageRemoved = false;
+            editImagePreviewImg.src = currentEditingImageBase64;
+            editImagePreviewWrapper.hidden = false;
+            editImageUploadZone.hidden = true;
+          };
+          img.src = e.target.result;
         };
         reader.readAsDataURL(file);
       });
@@ -965,6 +998,8 @@
     if (editImageRemoveBtn) {
       editImageRemoveBtn.addEventListener('click', () => {
         currentEditingImageBase64 = '';
+        editImageChanged = true;
+        editImageRemoved = true;
         if (editImageFileInput) editImageFileInput.value = '';
         editImagePreviewWrapper.hidden = true;
         editImageUploadZone.hidden = false;
@@ -973,7 +1008,7 @@
     }
 
     if (editForm) {
-      editForm.addEventListener('submit', event => {
+      editForm.addEventListener('submit', async event => {
         event.preventDefault();
         const id = editOpinionId.value;
         const title = editTitleInput.value.trim();
@@ -990,27 +1025,67 @@
           return;
         }
 
-        const updated = service.updateOpinion(id, {
+        const saveBtn = editForm.querySelector('[type="submit"]');
+        if (saveBtn) saveBtn.disabled = true;
+
+        let finalImage = currentEditingImageBase64;
+        if (/^[a-f0-9]{24}$/i.test(id) && /^https?:$/.test(location.protocol)) {
+          try {
+            const patchPayload = {
+              title,
+              description,
+              category,
+              location: locationVal,
+              tags: rawTags
+            };
+            if (editImageChanged && currentEditingImageBase64) {
+              patchPayload.image = currentEditingImageBase64;
+            } else if (editImageRemoved) {
+              patchPayload.imageRemoved = true;
+            }
+            const res = await fetch('/api/community/opinions/' + encodeURIComponent(id), {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(patchPayload)
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              showToast(data.error || 'Failed to save opinion changes.');
+              if (saveBtn) saveBtn.disabled = false;
+              return;
+            }
+            if (typeof data.image === 'string') {
+              finalImage = data.image;
+            } else if (data.imageRemoved) {
+              finalImage = '';
+            }
+          } catch {
+            showToast('Network error while saving changes.');
+            if (saveBtn) saveBtn.disabled = false;
+            return;
+          }
+        }
+
+        const updateFields = {
           title,
           description,
           category,
           location: locationVal,
-          tags: rawTags,
-          image: currentEditingImageBase64
-        });
+          tags: rawTags
+        };
+        if (editImageChanged || editImageRemoved) {
+          updateFields.image = finalImage;
+          updateFields.linkedPhotos = finalImage ? [finalImage] : [];
+        }
+
+        const updated = service.updateOpinion(id, updateFields);
+        if (saveBtn) saveBtn.disabled = false;
 
         if (updated) {
           editDialog.close();
           renderOpinions();
           updateStats();
           showToast('Opinion updated successfully!');
-          if (/^[a-f0-9]{24}$/i.test(id) && /^https?:$/.test(location.protocol)) {
-            fetch('/api/community/opinions/' + encodeURIComponent(id), {
-              method: 'PATCH',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ title, description })
-            }).catch(() => {});
-          }
         }
       });
     }
@@ -1397,7 +1472,10 @@
       if (editLocationInput) editLocationInput.value = op.location || '';
       if (editTagsInput) editTagsInput.value = (op.tags || []).join(', ');
 
-      currentEditingImageBase64 = op.image || '';
+      currentEditingImageBase64 = op.image || (Array.isArray(op.linkedPhotos) ? op.linkedPhotos[0] : '') || '';
+      editImageChanged = false;
+      editImageRemoved = false;
+      if (editImageFileInput) editImageFileInput.value = '';
       if (currentEditingImageBase64) {
         editImagePreviewImg.src = currentEditingImageBase64;
         editImagePreviewWrapper.hidden = false;
@@ -1903,10 +1981,15 @@ let sharedRefreshQueued = false;
 
 function formatBackendOpinion(raw) {
   const id = String(raw._id);
-  const location = [raw.city,raw.state].filter(Boolean).join(', ');
-  const linkedPhotos = Array.isArray(raw.linkedPhotos)
-    ? raw.linkedPhotos.filter(url => /^\/api\/media\/\d+$/.test(url))
-    : [];
+  const location = raw.location || [raw.city,raw.state].filter(Boolean).join(', ');
+  const linkedPhotos = raw.customImageRemoved
+    ? []
+    : raw.customImage
+      ? [raw.customImage]
+      : Array.isArray(raw.linkedPhotos)
+        ? raw.linkedPhotos.filter(url => /^\/api\/media\/\d+$/.test(url))
+        : [];
+  const mainImage = raw.customImageRemoved ? '' : (raw.image || raw.customImage || linkedPhotos[0] || '');
   return {
     id, backendId:id,
     title:raw.title || 'Civic Opinion',
@@ -1917,7 +2000,7 @@ function formatBackendOpinion(raw) {
     location,
     createdAt:Number(raw.createdAt) || 0,
     tags:Array.isArray(raw.tags) && raw.tags.length ? raw.tags : ['CommunityIdea', 'CitizenVoice'],
-    image:linkedPhotos[0] || '',
+    image:mainImage,
     linkedPhotos,
     reportId:raw.reportId,
     canManage:raw.canManage,

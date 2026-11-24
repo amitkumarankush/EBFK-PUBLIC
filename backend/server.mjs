@@ -213,7 +213,8 @@ export async function handleRequest(req,res) {
       const {db} = await communityStore();
       const account = await accountForRequest(req,db);
       if (!account) return json(res,401,{error:'Sign in to manage your report.'});
-      let changes = {deleted:true,deletedAt:Date.now()};
+      const id = Number(reportRoute[1]);
+      const store = await getReportStore();
       if (req.method === 'PATCH') {
         const body = await readBody(req);
         const title = typeof body.title === 'string' ? body.title.trim() : '';
@@ -221,14 +222,44 @@ export async function handleRequest(req,res) {
         if (!title || title.length > 200 || !description || description.length > 5000) {
           return json(res,400,{error:'Enter a title and description within the field limits.'});
         }
-        changes = {title,description,updatedAt:Date.now()};
+        const updated = await store.manageFull(id, account._id, {
+          title,
+          description,
+          category: body.category,
+          location: body.location,
+          city: body.city,
+          state: body.state,
+          keptEvidenceUrls: body.keptEvidenceUrls,
+          newPhotos: body.newPhotos
+        }, String(account._id), req);
+        if (!updated) return json(res,404,{error:'Report unavailable.'});
+        notifyReportChange();
+        return json(res,200,{ok:true,report:updated});
       }
-      const store = await getReportStore();
-      if (!await store.manage(Number(reportRoute[1]),account._id,changes)) {
+      if (!await store.manage(id,account._id,{deleted:true,deletedAt:Date.now()})) {
         return json(res,404,{error:'Report unavailable.'});
       }
       notifyReportChange();
       return json(res,200,{ok:true});
+    }
+    const flagReportRoute = path.match(/^\/api\/reports\/(\d+)\/flag$/);
+    if (req.method === 'POST' && flagReportRoute) {
+      const {db} = await communityStore();
+      const account = await accountForRequest(req, db);
+      if (!account) return json(res, 401, {error: 'Sign in to report this post.'});
+      const id = Number(flagReportRoute[1]);
+      const store = await getReportStore();
+      const loc = await store.confirmationLocation(id);
+      if (!loc) return json(res, 404, {error: 'Report unavailable.'});
+      if (loc.accountId?.equals(account._id)) return json(res, 403, {error: 'You cannot report your own post.'});
+      const body = await readBody(req);
+      const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 200) : 'Inappropriate content';
+      await db.collection('reportFlags').updateOne(
+        {reportId: id, accountId: account._id},
+        {$set: {reason: reason || 'Inappropriate content', updatedAt: Date.now()}, $setOnInsert: {createdAt: Date.now()}},
+        {upsert: true}
+      );
+      return json(res, 200, {ok: true});
     }
     const resolveRoute = path.match(/^\/api\/reports\/(\d+)\/resolve$/);
     if (req.method === 'POST' && resolveRoute) {

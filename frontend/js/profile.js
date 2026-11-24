@@ -311,9 +311,17 @@
         }
       });
 
-      // Edit Report Action
+      // Edit Report Action (Full Editor)
       editBtn.addEventListener('click', async () => {
         menu.open = false;
+        if (typeof window.openEditReportModal === 'function') {
+          window.openEditReportModal(report, updated => {
+            const idx = userReports.findIndex(r => r.id === report.id);
+            if (idx !== -1) userReports[idx] = { ...userReports[idx], ...updated };
+            renderReports();
+          });
+          return;
+        }
         const newTitle = prompt('Edit Title:', report.title);
         if (newTitle === null) return;
         const newDesc = prompt('Edit Description:', report.description);

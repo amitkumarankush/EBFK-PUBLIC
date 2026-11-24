@@ -133,82 +133,154 @@ if (sharedReportsEnabled) {
     if (!response.ok) throw new Error(result.error || 'Could not update the report.');
   }
 
-  function reportMenu(record, card) {
+  function closeOpenReportMenus(except = null) {
+    document.querySelectorAll('.live-report-menu[open]').forEach(menu => {
+      if (menu !== except) menu.open = false;
+    });
+  }
+  document.addEventListener('click', ev => {
+    const insideMenu = ev.target.closest('.live-report-menu');
+    if (!insideMenu) closeOpenReportMenus();
+  });
+
+  function ensureFlagReportDialog() {
+    let dialog = document.querySelector('#explore-flag-dialog');
+    if (dialog) return dialog;
+    dialog = document.createElement('dialog');
+    dialog.id = 'explore-flag-dialog';
+    dialog.className = 'live-report-editor';
+    dialog.setAttribute('aria-label', 'Report post');
+    dialog.innerHTML = `
+      <form id="explore-flag-form">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem;">
+          <h2>Report Issue Post</h2>
+          <button type="button" class="close" data-close-flag aria-label="Close" style="position:static;width:32px;height:32px;font-size:1.3rem;">×</button>
+        </div>
+        <p style="color:#bed2c0;font-size:.9rem;margin-bottom:.5rem;">Why are you reporting this post?</p>
+        <div style="display:grid;gap:.45rem;margin-bottom:.75rem;">
+          <label style="display:flex;align-items:center;gap:.5rem;font-size:.9rem;cursor:pointer;"><input type="radio" name="flag-reason" value="False or misleading report" checked style="width:auto;"> False or misleading report</label>
+          <label style="display:flex;align-items:center;gap:.5rem;font-size:.9rem;cursor:pointer;"><input type="radio" name="flag-reason" value="Duplicate or spam" style="width:auto;"> Duplicate or spam</label>
+          <label style="display:flex;align-items:center;gap:.5rem;font-size:.9rem;cursor:pointer;"><input type="radio" name="flag-reason" value="Already resolved" style="width:auto;"> Already resolved issue</label>
+          <label style="display:flex;align-items:center;gap:.5rem;font-size:.9rem;cursor:pointer;"><input type="radio" name="flag-reason" value="Inappropriate content" style="width:auto;"> Inappropriate or abusive content</label>
+          <label style="display:flex;align-items:center;gap:.5rem;font-size:.9rem;cursor:pointer;"><input type="radio" name="flag-reason" value="Wrong location" style="width:auto;"> Wrong city / off-topic</label>
+        </div>
+        <p role="status" id="explore-flag-status" style="color:#86efac;font-size:.85rem;"></p>
+        <div class="live-report-tags" style="justify-content:flex-end;">
+          <button type="button" class="pill outline" data-close-flag>Cancel</button>
+          <button type="submit" class="pill bright">Submit Report</button>
+        </div>
+      </form>
+    `;
+    document.body.append(dialog);
+    dialog.querySelectorAll('[data-close-flag]').forEach(btn => btn.addEventListener('click', () => dialog.close()));
+    return dialog;
+  }
+
+  function openFlagReportDialog(record, cardStatusEl) {
+    if (typeof window.ensureReadyToPost === 'function') {
+      if (!window.ensureReadyToPost('report this post')) return;
+    } else if (!window.isSignedIn || !window.isSignedIn()) {
+      document.querySelector('#auth-dialog')?.showModal();
+      return;
+    }
+    const dialog = ensureFlagReportDialog();
+    const form = dialog.querySelector('#explore-flag-form');
+    const flagStatus = dialog.querySelector('#explore-flag-status');
+    const submitBtn = form.querySelector('[type="submit"]');
+    flagStatus.textContent = '';
+    submitBtn.disabled = false;
+    form.onsubmit = async ev => {
+      ev.preventDefault();
+      submitBtn.disabled = true;
+      const reason = form.querySelector('input[name="flag-reason"]:checked')?.value || 'Inappropriate content';
+      flagStatus.style.color = '#86efac';
+      flagStatus.textContent = 'Submitting report…';
+      try {
+        const res = await fetch('/api/reports/' + record.id + '/flag', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Could not report this post.');
+        if (cardStatusEl) cardStatusEl.textContent = 'Post reported for moderation review.';
+        dialog.close();
+      } catch (err) {
+        flagStatus.style.color = '#ff6b6b';
+        flagStatus.textContent = err.message || 'Could not submit report.';
+        submitBtn.disabled = false;
+      }
+    };
+    dialog.showModal();
+  }
+
+  function reportMenu(record, card, cardStatusEl) {
     const menu = document.createElement('details');
     menu.className = 'live-report-menu';
-    menu.innerHTML = '<summary aria-label="Report actions" title="Report actions"><i data-icon="dots"></i></summary><div><button type="button" class="menu-action-resolve" style="color:#6ee7b7;font-weight:600;"><i data-icon="check-circle"></i> Mark as Resolved</button><button type="button"><i data-icon="edit"></i> Edit report</button><button type="button" style="color:#ffb7ae;"><i data-icon="trash"></i> Delete report</button></div>';
-    window.renderIcons?.(menu);
-    const [resolveBtn, edit, remove] = menu.querySelectorAll('button');
-
-    resolveBtn.addEventListener('click', () => {
-      menu.open = false;
-      if (typeof window.openResolutionModal === 'function') {
-        window.openResolutionModal(record, () => {
-          const currentCard = displayed.get(record.id)?.card ?? card;
-          currentCard?.remove();
-          displayed.delete(record.id);
-          loadExploreBatch();
-          status.textContent = 'Report marked as resolved! ✓';
-        });
-      }
+    menu.addEventListener('toggle', () => {
+      if (menu.open) closeOpenReportMenus(menu);
     });
 
-    const dialog = document.createElement('dialog');
-    dialog.className = 'live-report-editor';
-    dialog.setAttribute('aria-label','Edit report');
-    dialog.innerHTML = '<form><h2>Edit report</h2><label>Title<input name="title" maxlength="200" required></label><label>Description<textarea name="description" maxlength="5000" rows="5" required></textarea></label><p role="status"></p><div class="live-report-tags"><button type="submit" class="pill bright">Save changes</button><button type="button" class="pill outline">Cancel</button></div></form>';
-    const form = dialog.querySelector('form');
-    const save = form.querySelector('[type="submit"]');
-    const cancel = form.querySelector('[type="button"]');
-    const message = form.querySelector('[role="status"]');
-    edit.addEventListener('click', () => {
-      menu.open = false;
-      form.elements.title.value = record.title;
-      form.elements.description.value = record.description;
-      message.textContent = '';
-      document.body.append(dialog);
-      dialog.showModal();
-    });
-    dialog.addEventListener('close', () => dialog.remove());
-    cancel.addEventListener('click', () => dialog.close());
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      if (save.disabled) return;
-      const title = form.elements.title.value.trim();
-      const description = form.elements.description.value.trim();
-      save.disabled = true;
-      try {
-        await manageReport(record.id,'PATCH',{title,description});
-        const updated = {...record,title,description};
-        const replacement = makeLiveCard(updated);
-        const currentCard = displayed.get(record.id)?.card ?? card;
-        if (currentCard.isConnected) {
-          currentCard.replaceWith(replacement);
-          displayed.set(record.id,{card:replacement,version:JSON.stringify(updated)});
-          replacement.querySelector('summary')?.focus();
+    if (record.canManage) {
+      menu.innerHTML = '<summary aria-label="Report actions" title="Report actions"><i data-icon="dots"></i></summary><div><button type="button" class="menu-action-resolve" style="color:#6ee7b7;font-weight:600;"><i data-icon="check-circle"></i> Mark as Resolved</button><button type="button" class="menu-action-edit"><i data-icon="edit"></i> Edit report</button><button type="button" class="menu-action-delete" style="color:#ffb7ae;"><i data-icon="trash"></i> Delete report</button></div>';
+      window.renderIcons?.(menu);
+      const resolveBtn = menu.querySelector('.menu-action-resolve');
+      const editBtn = menu.querySelector('.menu-action-edit');
+      const deleteBtn = menu.querySelector('.menu-action-delete');
+
+      resolveBtn.addEventListener('click', () => {
+        menu.open = false;
+        if (typeof window.openResolutionModal === 'function') {
+          window.openResolutionModal(record, () => {
+            const currentCard = displayed.get(record.id)?.card ?? card;
+            currentCard?.remove();
+            displayed.delete(record.id);
+            loadExploreBatch();
+            status.textContent = 'Report marked as resolved! ✓';
+          });
         }
-        dialog.close();
-        status.textContent = 'Report updated.';
-        loadExploreBatch();
-      } catch (error) {
-        message.textContent = error.message;
-      } finally { save.disabled = false; }
-    });
-    remove.addEventListener('click', async () => {
-      menu.open = false;
-      if (!window.confirm('Delete this report from the Community Feed and Leaderboard?')) return;
-      remove.disabled = true;
-      try {
-        await manageReport(record.id,'DELETE');
-        removedReports.add(record.id);
-        displayed.get(record.id)?.card.remove();
-        displayed.delete(record.id);
-        await loadExploreBatch();
-        status.textContent = 'Report deleted.';
-      } catch (error) {
-        status.textContent = error.message;
-      } finally { remove.disabled = false; }
-    });
+      });
+
+      editBtn.addEventListener('click', () => {
+        menu.open = false;
+        if (typeof window.openEditReportModal === 'function') {
+          window.openEditReportModal(record, updated => {
+            const replacement = makeLiveCard(updated);
+            const currentCard = displayed.get(record.id)?.card ?? card;
+            if (currentCard?.isConnected) {
+              currentCard.replaceWith(replacement);
+              displayed.set(record.id, { card: replacement, version: JSON.stringify(updated) });
+              replacement.querySelector('summary')?.focus();
+            }
+            loadExploreBatch();
+          });
+        }
+      });
+
+      deleteBtn.addEventListener('click', async () => {
+        menu.open = false;
+        if (!window.confirm('Delete this report from the Community Feed and Leaderboard?')) return;
+        deleteBtn.disabled = true;
+        try {
+          await manageReport(record.id, 'DELETE');
+          removedReports.add(record.id);
+          displayed.get(record.id)?.card.remove();
+          displayed.delete(record.id);
+          await loadExploreBatch();
+          status.textContent = 'Report deleted.';
+        } catch (error) {
+          if (cardStatusEl) cardStatusEl.textContent = error.message;
+        } finally { deleteBtn.disabled = false; }
+      });
+    } else {
+      menu.innerHTML = '<summary aria-label="Post options" title="Post options"><i data-icon="dots"></i></summary><div><button type="button" class="menu-action-flag" style="color:#ffb7ae;"><i data-icon="flag"></i> Report</button></div>';
+      window.renderIcons?.(menu);
+      const flagBtn = menu.querySelector('.menu-action-flag');
+      flagBtn.addEventListener('click', () => {
+        menu.open = false;
+        openFlagReportDialog(record, cardStatusEl);
+      });
+    }
     return menu;
   }
 
@@ -282,10 +354,13 @@ if (sharedReportsEnabled) {
   const tags = document.createElement('div');
   tags.className = 'live-report-tags';
   tags.append(badge,risk);
+  const cardStatus = document.createElement('p');
+  cardStatus.className = 'live-card-status';
+  cardStatus.setAttribute('role', 'status');
+
   const byline = document.createElement('header');
   byline.className = 'live-report-header';
-  byline.append(author);
-  if (record.canManage) byline.append(reportMenu(record,card));
+  byline.append(author, reportMenu(record, card, cardStatus));
   copy.append(title,tags,description);
   card.append(byline,copy);
   const gallery = document.createElement('div');
@@ -328,7 +403,7 @@ if (sharedReportsEnabled) {
     }
   }
   if (gallery.childElementCount) card.append(gallery);
-  card.append(actions);
+  card.append(actions, cardStatus);
     const like = document.createElement('button');
     like.type = 'button';
     like.className = 'pill outline live-like live-like-heart';
@@ -342,6 +417,7 @@ if (sharedReportsEnabled) {
       window.renderIcons?.(like);
     }
     showLikes(record);
+    let likeInFlight = false;
     like.addEventListener('click', async () => {
       if (typeof window.ensureReadyToPost === 'function') {
         if (!window.ensureReadyToPost('like this report')) return;
@@ -349,22 +425,39 @@ if (sharedReportsEnabled) {
         document.querySelector('#auth-dialog')?.showModal();
         return;
       }
-      like.disabled = true;
+      if (likeInFlight) return;
+      likeInFlight = true;
+      const prevLiked = Boolean(record.liked);
+      const prevCount = Number(record.likeCount ?? 0);
+      record.liked = !prevLiked;
+      record.likeCount = Math.max(0, prevCount + (record.liked ? 1 : -1));
+      showLikes(record);
+      cardStatus.textContent = '';
+
       try {
         const response = await fetch('/api/reports/' + record.id + '/like', {
           method: 'POST', headers: { 'X-EBFK-Action': 'like' }
         });
         if (response.status === 401) {
+          record.liked = prevLiked;
+          record.likeCount = prevCount;
+          showLikes(record);
           if (typeof window.ensureReadyToPost === 'function') window.ensureReadyToPost('like this report');
           else document.querySelector('#auth-dialog')?.showModal();
           return;
         }
         if (!response.ok) throw new Error('Like unavailable');
-        showLikes(await response.json());
+        const serverVal = await response.json();
+        record.liked = Boolean(serverVal.liked);
+        record.likeCount = Number(serverVal.likeCount ?? record.likeCount);
+        showLikes(record);
       } catch {
-        status.textContent = 'Could not update this like.';
+        record.liked = prevLiked;
+        record.likeCount = prevCount;
+        showLikes(record);
+        cardStatus.textContent = 'Could not update this like.';
       } finally {
-        like.disabled = false;
+        likeInFlight = false;
       }
     });
     actions.append(like);
@@ -376,6 +469,10 @@ if (sharedReportsEnabled) {
       confirmReport.textContent = 'Confirmed';
       confirmReport.disabled = true;
     };
+    const unmarkConfirmed = () => {
+      confirmReport.textContent = 'I can confirm';
+      confirmReport.disabled = false;
+    };
     if (record.confirmed) markConfirmed();
     confirmReport.addEventListener('click', async () => {
       if (typeof window.ensureReadyToPost === 'function') {
@@ -384,14 +481,34 @@ if (sharedReportsEnabled) {
         document.querySelector('#auth-dialog')?.showModal();
         return;
       }
-      confirmReport.disabled = true;
+      if (record.canManage) {
+        cardStatus.textContent = 'You cannot confirm your own report.';
+        return;
+      }
+      const acct = typeof window.getCommunityAccount === 'function' ? window.getCommunityAccount() : null;
+      const locKey = v => (v || '').trim().toLowerCase();
+      if (acct && (locKey(acct.city) !== locKey(record.city) || locKey(acct.state) !== locKey(record.state))) {
+        cardStatus.textContent = 'Only accounts with matching city and state (' + [record.city, record.state].filter(Boolean).join(', ') + ') can confirm this report.';
+        return;
+      }
+
+      cardStatus.textContent = '';
+      const prevCount = record.communityConfirmations ?? 0;
+      record.confirmed = true;
+      record.communityConfirmations = prevCount + 1;
+      showVerification(record.communityConfirmations);
+      markConfirmed();
+
       try {
         const result = await requestCommunity('confirmations',{reportId:record.id});
-        showVerification(result.communityConfirmations ?? 0);
-        markConfirmed();
+        record.communityConfirmations = result.communityConfirmations ?? record.communityConfirmations;
+        showVerification(record.communityConfirmations);
       } catch (error) {
-        status.textContent = error.message;
-        confirmReport.disabled = false;
+        record.confirmed = false;
+        record.communityConfirmations = prevCount;
+        showVerification(prevCount);
+        unmarkConfirmed();
+        cardStatus.textContent = error.message;
       }
     });
     actions.append(confirmReport);
@@ -399,18 +516,36 @@ if (sharedReportsEnabled) {
     share.type = 'button';
     share.className = 'pill outline live-like';
     share.textContent = 'Share Post';
+    let shareResetTimer = null;
     share.addEventListener('click', async () => {
       const url = new URL(window.location.href);
       url.search = '';
       url.hash = card.id;
-      try {
-        if (navigator.share) await navigator.share({title:record.title,url:url.href});
-        else {
-          await navigator.clipboard.writeText(url.href);
-          status.textContent = 'Post link copied.';
+      const showCopiedFeedback = () => {
+        share.textContent = '✓ Link Copied';
+        cardStatus.textContent = 'Post link copied.';
+        clearTimeout(shareResetTimer);
+        shareResetTimer = setTimeout(() => {
+          share.textContent = 'Share Post';
+          if (cardStatus.textContent === 'Post link copied.') cardStatus.textContent = '';
+        }, 1800);
+      };
+
+      const isMobileShare = navigator.share && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+      if (isMobileShare) {
+        try {
+          await navigator.share({ title: record.title, url: url.href });
+          return;
+        } catch (err) {
+          if (err.name === 'AbortError') return;
         }
-      } catch (error) {
-        if (error.name !== 'AbortError') status.textContent = 'Unable to share this post. Open its link from the address bar after selecting the report.';
+      }
+
+      try {
+        await navigator.clipboard.writeText(url.href);
+        showCopiedFeedback();
+      } catch {
+        cardStatus.textContent = 'Unable to copy link. Copy from address bar: ' + url.href;
       }
     });
     actions.append(share);

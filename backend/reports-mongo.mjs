@@ -109,6 +109,52 @@ export function getReportStore() {
           return Boolean(result.matchedCount);
         });
       },
+      async manageFull(id, accountId, payload, visitor, req) {
+        return serialize(async () => {
+          const existing = await reports.findOne({_id:id, accountId, ...visibleReport});
+          if (!existing) return null;
+          const updates = {
+            title: payload.title,
+            description: payload.description,
+            updatedAt: Date.now()
+          };
+          if (typeof payload.category === 'string' && payload.category.trim()) {
+            updates.category = payload.category.trim().slice(0, 80);
+          }
+          if (typeof payload.location === 'string') {
+            updates.location = payload.location.trim().slice(0, 120);
+          }
+          if (typeof payload.city === 'string' && payload.city.trim()) {
+            updates.city = payload.city.trim().slice(0, 100);
+            updates.cityKey = key(updates.city);
+          }
+          if (typeof payload.state === 'string' && payload.state.trim()) {
+            updates.state = payload.state.trim().slice(0, 100);
+            updates.stateKey = key(updates.state);
+          }
+          if (Array.isArray(payload.keptEvidenceUrls) || Array.isArray(payload.newPhotos)) {
+            const allowedUrls = new Set(Array.isArray(payload.keptEvidenceUrls) ? payload.keptEvidenceUrls : []);
+            const nextEvidence = (existing.evidence || []).filter(item => allowedUrls.has(item.url));
+            const newPhotos = Array.isArray(payload.newPhotos) ? payload.newPhotos.slice(0, 6) : [];
+            for (const photo of newPhotos) {
+              if (!photo || typeof photo.data !== 'string' || !['image/jpeg','image/png','image/webp'].includes(photo.type)) continue;
+              const content = Buffer.from(photo.data, 'base64');
+              if (!content.length || content.length > 15 * 1024 * 1024) continue;
+              const url = await saveMediaFile({ type: photo.type, content });
+              if (url) nextEvidence.push({ type: photo.type, url });
+            }
+            if (nextEvidence.length === 0) {
+              const err = new Error('Please keep or upload at least one photo for your report.');
+              err.status = 400;
+              throw err;
+            }
+            updates.evidence = nextEvidence;
+          }
+          await reports.updateOne({_id:id, accountId}, {$set: updates});
+          const updatedRow = await reports.findOne({_id:id});
+          return updatedRow ? (await expose([updatedRow], visitor, req, true))[0] : null;
+        });
+      },
       async confirmationLocation(id) {
         return reports.findOne({_id:id,...visibleReport},{projection:{title:1,city:1,state:1,accountId:1,'reporter.email':1}});
       },
@@ -301,7 +347,8 @@ export function getReportStore() {
               console.error('Failed to insert report-like notification:', e);
             }
           }
-          return (await expose([row],visitor))[0];
+          const liked = !removed.deletedCount;
+          return publicReport(row, liked ? new Set([id]) : new Set());
         });
       },
       async media(id) {
