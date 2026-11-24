@@ -488,19 +488,5 @@
 @media (min-width: 760px) {
   .live-report-card:has(.live-report-media) { grid-template-columns: minmax(0,1fr) clamp(220px,29%,340px); }
 }
-#explore-report-dialog {
-  width: min(96vw, 67rem);
-  max-height: 94dvh;
-  padding: 0;
-  overflow: hidden;
-  color-scheme: dark;
-  color: #f1ffe9;
-  background: #092419;
-  border-color: #428253;
-}
-#explore-report-dialog > header { position: relative; padding: .8rem 3.15rem .7rem 1rem; border-bottom: 1px solid #31593a; }
-#explore-report-dialog > header h2 { margin: 0; }
-#explore-report-dialog > header .close { color: inherit; background: #143b28; }
-#explore-report-frame { display: block; width: 100%; height: min(78dvh, 50rem); border: 0; }
 #explore-report-status:empty { display: none; }
 #explore-report-status { margin: .35rem 0 0; color: #c6ff71; }

@@ -106,7 +106,7 @@ async function requestCommunity(path, body, method = undefined) {
   return result;
 }
 
-function setCommunityAccount(account, { initialSync = false } = {}) {
+function setCommunityAccount(account, { initialSync = false, newSignIn = false } = {}) {
   communityAccount = account;
   if (account) clearTimeout(googleRefreshTimer);
   try {
@@ -126,7 +126,7 @@ function setCommunityAccount(account, { initialSync = false } = {}) {
   } catch {}
   profileLocation.elements.city.value = account?.city ?? '';
   profileLocation.elements.state.value = account?.state ?? '';
-  updateProfile(account?.email,account, { initialSync });
+  updateProfile(account?.email,account, { initialSync, newSignIn });
 }
 
 function getSignedInAccountEmail() {
@@ -147,7 +147,7 @@ async function finishGoogleSignIn({credential}) {
   try {
     const {account} = await requestCommunity('account/google',{credential});
     if (googlePhoto && !account.photo) account.photo = googlePhoto;
-    setCommunityAccount(account);
+    setCommunityAccount(account, { newSignIn: true });
     googleSetup = undefined;
     if (authDialog?.open) authDialog.close();
     profileButton?.focus();
@@ -287,7 +287,7 @@ try {
         profileLocation.elements.city.value = saved.city ?? '';
         profileLocation.elements.state.value = saved.state ?? '';
       }
-      updateProfile(sessionEmail, saved);
+      updateProfile(sessionEmail, saved, { initialSync: true });
     }
   }
 } catch {}
@@ -318,7 +318,7 @@ document.addEventListener('click', event => {
 });
 
 // Update Profile in Header and Dialog
-function updateProfile(email, account, { initialSync = false } = {}) {
+function updateProfile(email, account, { initialSync = false, newSignIn = false } = {}) {
   const signedIn = Boolean(account);
   signedInEmail = signedIn ? email : undefined;
 
@@ -351,7 +351,7 @@ function updateProfile(email, account, { initialSync = false } = {}) {
     }
   }
 
-  window.dispatchEvent(new CustomEvent('ebfk-account-change', { detail: { initialSync } }));
+  window.dispatchEvent(new CustomEvent('ebfk-account-change', { detail: { initialSync, newSignIn } }));
 }
 
 // Profile dialog button click

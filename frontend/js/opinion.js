@@ -1813,12 +1813,12 @@
     }
 
     // Listen for Auth Profile Changes
-    window.addEventListener('ebfk-account-change', () => {
+    window.addEventListener('ebfk-account-change', event => {
       const user = getCurrentUser();
       loadAndRenderCityIssues();
       if (currentTab === 'my-opinions') renderOpinions();
       updateStats();
-      if (user) {
+      if (user && event.detail?.newSignIn) {
         showToast(`Signed in as ${user.name}`);
       }
     });
@@ -2047,23 +2047,6 @@ async function refreshSharedOpinions(append = false) {
 if (sharedOpinionPanel && /^https?:$/.test(location.protocol)) {
   if (sharedOpinionMore) {
     sharedOpinionMore.addEventListener('click', () => refreshSharedOpinions(true));
-  }
-  const suggestions = document.querySelector('#shared-suggestion-form');
-  if (suggestions) {
-    suggestions.addEventListener('submit', async event => {
-      event.preventDefault();
-      const button = suggestions.querySelector('button');
-      button.disabled = true;
-      try {
-        await requestCommunity('suggestions', { message: suggestions.elements.message.value });
-        suggestions.reset();
-        if (sharedOpinionStatus) sharedOpinionStatus.textContent = 'Suggestion sent. Thank you for contributing!';
-      } catch (error) {
-        if (sharedOpinionStatus) sharedOpinionStatus.textContent = error.message;
-      } finally {
-        button.disabled = false;
-      }
-    });
   }
   refreshSharedOpinions();
 }

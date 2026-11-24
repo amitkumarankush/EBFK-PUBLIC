@@ -1,5 +1,41 @@
 const sharedReportsEnabled = /^https?:$/.test(location.protocol);
 
+const reportPopupTrigger = document.querySelector('[data-report-popup]');
+if (reportPopupTrigger) setupReportPopup(reportPopupTrigger);
+
+function setupReportPopup(trigger) {
+  const dialog = document.createElement('dialog');
+  dialog.id = 'report-popup';
+  dialog.setAttribute('aria-labelledby', 'report-popup-title');
+  dialog.innerHTML = `<header>
+    <h2 id="report-popup-title">Report an Issue</h2>
+    <button class="close" type="button" data-close aria-label="Close report form">×</button>
+  </header>
+  <iframe title="Report an Issue form" allow="geolocation; identity-credentials-get"></iframe>`;
+  const frame = dialog.querySelector('iframe');
+  document.body.append(dialog);
+  trigger.addEventListener('click', () => {
+    if (!frame.hasAttribute('src')) {
+      const params = new URLSearchParams({embed:'explore'});
+      const category = new URLSearchParams(location.search).get('category');
+      if (category) params.set('category', category);
+      frame.src = 'report.html?' + params;
+    }
+    dialog.showModal();
+  });
+  window.addEventListener('message', event => {
+    const publication = event.data;
+    if (event.origin !== location.origin || event.source !== frame.contentWindow ||
+        publication?.type !== 'ebfk-report-published' || !Number.isSafeInteger(publication.id) || publication.id <= 0) return;
+    if (dialog.open) dialog.close();
+    if (trigger.dataset.reportPopup === 'home') {
+      location.assign('explore.html#report-' + publication.id);
+    } else {
+      window.dispatchEvent(new CustomEvent('ebfk-report-published', {detail:publication}));
+    }
+  });
+}
+
 async function saveSharedReport(record) {
   const evidence = await Promise.all(record.evidence.map(file => new Promise((resolve, reject) => {
     const reader = new FileReader();

@@ -777,8 +777,8 @@ reportForm.addEventListener('submit', async event => {
     updateDescriptionCount();
     centerReportMap(null);
     reportStatus.textContent = publication?.merged ? 'Your report was merged with an existing report for the same issue. '
-      : publication?.verification?.status === 'verified' ? 'Report published to Explore. Verified by GPS match.'
-      : 'Report published to Explore. Not verified. Three local accounts can confirm it.';
+      : publication?.verification?.status === 'verified' ? 'Report published to City Problem. Verified by GPS match.'
+      : 'Report published to City Problem. Not verified. Three local accounts can confirm it.';
     if (publication?.merged) {
       const link = document.createElement('a');
       link.href = 'explore.html#report-' + publication.id;

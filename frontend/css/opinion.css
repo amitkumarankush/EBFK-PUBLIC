@@ -1718,34 +1718,3 @@
   border-top: 1px solid #1c422c;
   width: 100%;
 }
-.opinion-feed-footer-actions .suggestion-drawer {
-  width: 100%;
-  max-width: 600px;
-  background: #061910;
-  border: 1px solid #285436;
-  border-radius: .85rem;
-  padding: .75rem 1rem;
-}
-.opinion-feed-footer-actions .suggestion-drawer summary {
-  cursor: pointer;
-  color: #c6ff71;
-  font-weight: 700;
-  font-size: .9rem;
-}
-.opinion-feed-footer-actions .suggestion-drawer form {
-  margin-top: .75rem;
-  display: flex;
-  flex-direction: column;
-  gap: .5rem;
-}
-.opinion-feed-footer-actions .suggestion-drawer textarea {
-  width: 100%;
-  min-height: 80px;
-  background: #082619;
-  border: 1px solid #366d42;
-  border-radius: .55rem;
-  color: #f1ffe9;
-  padding: .5rem;
-  font-family: inherit;
-  font-size: .88rem;
-}

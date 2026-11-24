@@ -219,6 +219,20 @@ dialog[open] { animation: enter .22s ease-out; }
 dialog::backdrop { background: #001408be; backdrop-filter: blur(4px); }
 dialog h2 { margin: 0 1.5rem .3rem 0; }
 dialog p { line-height: 1.4; }
+#report-popup {
+  width: min(96vw, 67rem);
+  max-height: 94dvh;
+  padding: 0;
+  overflow: hidden;
+  color-scheme: dark;
+  color: #f1ffe9;
+  background: #092419;
+  border-color: #428253;
+}
+#report-popup > header { position: relative; padding: .8rem 3.15rem .7rem 1rem; border-bottom: 1px solid #31593a; }
+#report-popup > header h2 { margin: 0; }
+#report-popup > header .close { color: inherit; background: #143b28; }
+#report-popup > iframe { display: block; width: 100%; height: min(78dvh, 50rem); border: 0; }
 .close { position: absolute; top: .65rem; right: .8rem; border: 0; background: transparent; color: #112616; font-size: 1.75rem; }
 form label { display: grid; gap: .3rem; margin: .75rem 0; font-weight: 700; }
 form input, form select, form textarea { width: 100%; min-width: 0; border: 1px solid var(--line-light); border-radius: var(--radius-control); padding: .55rem; color: var(--text-light-surface); background: #fff; }

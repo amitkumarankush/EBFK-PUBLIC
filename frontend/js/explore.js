@@ -6,19 +6,7 @@ const exploreState = document.querySelector('#explore-state');
 const exploreCity = document.querySelector('#explore-city');
 const exploreLocationEmpty = document.querySelector('#explore-location-empty');
 const exploreLocationPosts = () => [...document.querySelectorAll('#shared-explore-feed .explore-post')];
-const exploreReportDialog = document.querySelector('#explore-report-dialog');
-const exploreReportFrame = document.querySelector('#explore-report-frame');
 const exploreReportStatus = document.querySelector('#explore-report-status');
-
-document.querySelector('#open-explore-report')?.addEventListener('click', () => {
-  if (!exploreReportFrame.hasAttribute('src')) {
-    const params = new URLSearchParams({embed:'explore'});
-    const category = new URLSearchParams(location.search).get('category');
-    if (category) params.set('category', category);
-    exploreReportFrame.src = 'report.html?' + params;
-  }
-  exploreReportDialog.showModal();
-});
 
 function setExploreLocationOptions(select, values, allLabel) {
   const previous = select.value;
@@ -479,12 +467,8 @@ if (sharedReportsEnabled) {
     }
   }
   loadExploreBatch().then(() => openLinkedReport(Number(location.hash.match(/^#report-(\d+)$/)?.[1])));
-  if (exploreReportFrame) {
-    window.addEventListener('message', async event => {
-      const publication = event.data;
-      if (event.origin !== location.origin || event.source !== exploreReportFrame.contentWindow ||
-          publication?.type !== 'ebfk-report-published' || !Number.isSafeInteger(publication.id) || publication.id <= 0) return;
-      if (exploreReportDialog.open) exploreReportDialog.close();
+  if (exploreReportStatus) {
+    window.addEventListener('ebfk-report-published', async ({detail:publication}) => {
       const shown = await openLinkedReport(publication.id, true);
       exploreReportStatus.textContent = shown
         ? publication.merged ? 'Report added to the existing issue.' : 'Your report is live in the Community Feed.'
