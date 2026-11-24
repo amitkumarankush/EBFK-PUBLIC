@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="css/explore.css">
   <script src="js/navigation.js" defer></script>
   <script src="js/account.js" defer></script>
+  <script src="js/dropdown.js" defer></script>
   <script src="js/script.js" defer></script>
   <script src="js/explore.js" defer></script>
 </head>
@@ -57,8 +58,18 @@
           <h2 id="explore-feed-title">Community Feed</h2>
         </div>
         <div class="explore-location-filters" role="group" aria-label="Filter reports by location">
-          <label>State <select id="explore-state"><option value="">All states</option></select></label>
-          <label>City <select id="explore-city"><option value="">All cities</option></select></label>
+          <div class="explore-filter-pill">
+            <label for="explore-state">State:</label>
+            <select id="explore-state" aria-label="Filter by state" data-dropdown-prefix="State:">
+              <option value="">All states</option>
+            </select>
+          </div>
+          <div class="explore-filter-pill">
+            <label for="explore-city">City:</label>
+            <select id="explore-city" aria-label="Filter by city" data-dropdown-prefix="City:">
+              <option value="">All cities</option>
+            </select>
+          </div>
         </div>
       </div>
       <div class="explore-feed" id="shared-explore-feed" hidden></div>

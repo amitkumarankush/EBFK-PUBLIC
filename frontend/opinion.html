@@ -107,20 +107,23 @@
         </div>
 
         <!-- Feed View Container (Single Cards Stacked: "ik ik card dikhenge opinions ke") -->
-        <section id="shared-opinions-panel" hidden aria-labelledby="shared-opinions-title">
-          <h2 id="shared-opinions-title">Shared community opinions</h2>
-          <div id="shared-opinions-list" class="opinion-feed-list"></div>
-          <button id="shared-opinions-more" class="pill outline" type="button" hidden>Load More</button>
-          <details>
-            <summary>Send a suggestion</summary>
+        <section id="shared-opinions-panel" hidden aria-labelledby="shared-opinions-title" style="display:none;" aria-hidden="true">
+          <h2 id="shared-opinions-title" class="sr-only">Shared community opinions</h2>
+          <div id="shared-opinions-list"></div>
+        </section>
+        <div id="opinion-feed-container" class="opinion-feed-list single-column-stream" aria-live="polite"></div>
+
+        <div class="opinion-feed-footer-actions">
+          <button id="shared-opinions-more" class="pill outline" type="button" hidden>Load More Opinions</button>
+          <details class="suggestion-drawer">
+            <summary>Send a suggestion to city administration</summary>
             <form id="shared-suggestion-form">
-              <label>Suggestion<textarea name="message" maxlength="500" required></textarea></label>
+              <label>Suggestion<textarea name="message" maxlength="500" required placeholder="Suggest a civic improvement or topic..."></textarea></label>
               <button class="pill bright" type="submit">Send Suggestion</button>
             </form>
           </details>
           <p id="shared-opinions-status" role="status"></p>
-        </section>
-        <div id="opinion-feed-container" class="opinion-feed-list single-column-stream" aria-live="polite"></div>
+        </div>
 
         <!-- Empty State -->
         <div id="opinion-empty-state" class="opinion-empty-state" hidden>

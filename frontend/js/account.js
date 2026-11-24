@@ -92,10 +92,15 @@ let googleSetup;
 let googleSetupExpires = 0;
 let googleRefreshTimer;
 
-async function requestCommunity(path, body) {
-  const response = await fetch('/api/community/' + path, body === undefined ? undefined : {
-    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
-  });
+async function requestCommunity(path, body, method = undefined) {
+  const options = body === undefined
+    ? (method ? { method } : undefined)
+    : {
+        method: method || 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      };
+  const response = await fetch('/api/community/' + path, options);
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || 'Community request failed.');
   return result;

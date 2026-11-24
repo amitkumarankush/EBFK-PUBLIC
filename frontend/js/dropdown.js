@@ -165,6 +165,7 @@
     }
     if (select.dataset.dropdownPrefix) {
       const prefix = document.createElement('span');
+      prefix.className = 'ebfk-select-prefix';
       prefix.textContent = select.dataset.dropdownPrefix;
       prefix.setAttribute('aria-hidden', 'true');
       trigger.prepend(prefix);
