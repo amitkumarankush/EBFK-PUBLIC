@@ -1004,6 +1004,13 @@
           renderOpinions();
           updateStats();
           showToast('Opinion updated successfully!');
+          if (/^[a-f0-9]{24}$/i.test(id) && /^https?:$/.test(location.protocol)) {
+            fetch('/api/community/opinions/' + encodeURIComponent(id), {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ title, description })
+            }).catch(() => {});
+          }
         }
       });
     }
@@ -1232,23 +1239,11 @@
                   <button type="button" class="dropdown-item danger" data-action="delete-opinion" data-id="${op.id}" role="menuitem">
                     <i data-icon="trash"></i> Delete Opinion
                   </button>
-                  <div class="dropdown-divider"></div>
-                ` : ''}
-                <button type="button" class="dropdown-item" data-action="share" data-id="${op.id}" role="menuitem">
-                  <i data-icon="share"></i> Share Link
-                </button>
-                <button type="button" class="dropdown-item" data-action="copy-text" data-id="${op.id}" role="menuitem">
-                  <i data-icon="copy"></i> Copy Text
-                </button>
-                <button type="button" class="dropdown-item" data-action="save" data-id="${op.id}" role="menuitem">
-                  <i data-icon="bookmark"></i> ${isSaved ? 'Remove from Saved' : 'Save Opinion'}
-                </button>
-                ${!isOwner ? `
-                  <div class="dropdown-divider"></div>
+                ` : `
                   <button type="button" class="dropdown-item danger" data-action="report" data-id="${op.id}" role="menuitem">
                     <i data-icon="flag"></i> Report Opinion
                   </button>
-                ` : ''}
+                `}
               </div>
             </div>
           </div>
@@ -1286,10 +1281,6 @@
               <span>Share</span>
             </button>
           </div>
-          <button class="engage-btn report-btn" data-action="report" data-id="${op.id}" title="Report inappropriate opinion">
-            <i data-icon="flag"></i>
-            <span>Report</span>
-          </button>
         </footer>
         <section class="opinion-comments-drawer" id="comments-${op.id}" hidden>
           <h4 class="comments-heading">Community Discussion (<span class="comment-count-badge">${totalComments}</span>)</h4>
@@ -1846,7 +1837,8 @@
       const user = getCurrentUser();
       updateOpinionLocationLabels();
       if (composerDialog?.open) loadAndRenderCityIssues();
-      if (currentTab === 'my-opinions') renderOpinions();
+      renderOpinions();
+      if (typeof refreshSharedOpinions === 'function' && sharedOpinionPanel) refreshSharedOpinions();
       updateStats();
       if (user && event.detail?.newSignIn) {
         showToast(`Signed in as ${user.name}`);

@@ -203,7 +203,7 @@ export async function handleRequest(req,res) {
       if (!account) return json(res, 401, {error: 'Sign in to like this report.'});
       const id = Number(likeRoute[1]);
       const store = await getReportStore();
-      const report = await store.toggleLike(id, String(account._id));
+      const report = await store.toggleLike(id, String(account._id), account);
       if (!report) return json(res,404,{error:'Report unavailable.'});
       notifyReportChange();
       return json(res,200,report);
@@ -275,14 +275,18 @@ export async function handleRequest(req,res) {
             await db.collection('notifications').insertOne({
               accountId: conf.accountId,
               type: 'issue-resolved-verify',
+              actorName: account.name || 'Reporter',
               reportId: id,
               reportTitle: updated.title,
+              title: updated.title,
+              message: `"${updated.title}" was marked as resolved by ${updated.resolvedData?.solvedBy || 'Local Authority'}. Did this actually get fixed?`,
               solvedBy: updated.resolvedData?.solvedBy || 'Local Authority',
               afterImage: updated.resolvedData?.afterImage || '',
               beforeImage: updated.evidence?.[0]?.url || '',
               location: [updated.location, updated.city].filter(Boolean).join(', '),
               remarks: updated.resolvedData?.remarks || '',
               createdAt: notifTime,
+              read: false,
               resolutionStatus: 'pending'
             });
           }

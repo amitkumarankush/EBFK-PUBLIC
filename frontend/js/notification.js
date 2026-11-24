@@ -92,12 +92,9 @@
     }
     const headerBadge = document.querySelector('#header-notification-badge');
     if (headerBadge) {
-      if (pendingList.length > 0) {
-        headerBadge.textContent = pendingList.length > 9 ? '9+' : pendingList.length;
-        headerBadge.hidden = false;
-      } else {
-        headerBadge.hidden = true;
-      }
+      const hasUnread = notifications.some(n => n.read === false);
+      headerBadge.textContent = '';
+      headerBadge.hidden = !hasUnread;
     }
   }
 
@@ -363,7 +360,8 @@
           target.disputeRemarks = remarks;
         }
 
-        if (disputeStatus) disputeStatus.textContent = 'Dispute submitted successfully! ✓';
+        if (disputeStatus) disputeStatus.textContent = 'Dispute submitted. Issue reopened! ✓';
+        window.dispatchEvent(new CustomEvent('ebfk-report-reopened', { detail: { reportId: target?.reportId } }));
         setTimeout(() => {
           disputeDialog.close();
           renderNotifications();

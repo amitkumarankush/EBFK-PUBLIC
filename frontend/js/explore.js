@@ -144,7 +144,6 @@ if (sharedReportsEnabled) {
       menu.open = false;
       if (typeof window.openResolutionModal === 'function') {
         window.openResolutionModal(record, () => {
-          removedReports.add(record.id);
           const currentCard = displayed.get(record.id)?.card ?? card;
           currentCard?.remove();
           displayed.delete(record.id);
@@ -332,10 +331,15 @@ if (sharedReportsEnabled) {
   card.append(actions);
     const like = document.createElement('button');
     like.type = 'button';
-    like.className = 'pill outline live-like';
+    like.className = 'pill outline live-like live-like-heart';
+    like.title = 'Like this report';
     function showLikes(value) {
-      like.textContent = 'Like · ' + value.likeCount;
-      like.setAttribute('aria-pressed', String(value.liked));
+      const count = value.likeCount ?? 0;
+      const pressed = Boolean(value.liked);
+      like.innerHTML = `<i data-icon="heart"></i><span class="engage-count">${count}</span>`;
+      like.setAttribute('aria-pressed', String(pressed));
+      like.setAttribute('aria-label', `${pressed ? 'Unlike' : 'Like'} report, ${count} likes`);
+      window.renderIcons?.(like);
     }
     showLikes(record);
     like.addEventListener('click', async () => {
@@ -522,12 +526,14 @@ if (sharedReportsEnabled) {
   }
   window.addEventListener('ebfk-report-resolved', ({ detail }) => {
     if (detail?.id) {
-      removedReports.add(detail.id);
       const entry = displayed.get(detail.id);
       entry?.card?.remove();
       displayed.delete(detail.id);
       updateExploreCities();
     }
+  });
+  window.addEventListener('ebfk-report-reopened', () => {
+    loadExploreBatch();
   });
   window.addEventListener('ebfk-account-change', event => {
     // The first feed request already uses the session cookie checked during account restore.

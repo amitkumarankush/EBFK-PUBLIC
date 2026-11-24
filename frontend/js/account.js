@@ -307,23 +307,167 @@ document.addEventListener('click', event => {
   }
 });
 
-async function updateNotificationBadge() {
+const CHIME_STORAGE_KEY = 'ebfk-public:chimed-notifs';
+let notifAudioCtx = null;
+let cachedNotifications = [];
+let notifDrawerFilter = 'all';
+let notifStream = null;
+let notifDebounceTimer = null;
+let notifPollTimer = null;
+
+function unlockNotifAudio() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!notifAudioCtx) notifAudioCtx = new Ctx();
+    if (notifAudioCtx.state === 'suspended') notifAudioCtx.resume().catch(() => {});
+  } catch {}
+}
+window.addEventListener('pointerdown', unlockNotifAudio, { once: true, passive: true });
+window.addEventListener('keydown', unlockNotifAudio, { once: true, passive: true });
+
+function playNotificationTone() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!notifAudioCtx) notifAudioCtx = new Ctx();
+    if (notifAudioCtx.state === 'suspended') notifAudioCtx.resume().catch(() => {});
+    const now = notifAudioCtx.currentTime;
+    const notes = [
+      { freq: 880, start: 0, dur: 0.14 },
+      { freq: 1174.66, start: 0.1, dur: 0.24 }
+    ];
+    for (const { freq, start, dur } of notes) {
+      const osc = notifAudioCtx.createOscillator();
+      const gain = notifAudioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + start);
+      gain.gain.setValueAtTime(0.001, now + start);
+      gain.gain.exponentialRampToValueAtTime(0.11, now + start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
+      osc.connect(gain);
+      gain.connect(notifAudioCtx.destination);
+      osc.start(now + start);
+      osc.stop(now + start + dur + 0.02);
+    }
+  } catch {}
+}
+window.playNotificationTone = playNotificationTone;
+
+function escapeNotifHtml(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatNotifTime(ts) {
+  if (!ts) return 'Just now';
+  const diff = Math.floor((Date.now() - Number(ts)) / 1000);
+  if (diff < 60) return 'Just now';
+  const mins = Math.floor(diff / 60);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return `${days}d ago`;
+  return new Date(Number(ts)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
+function getChimedIds() {
+  try {
+    const raw = sessionStorage.getItem(CHIME_STORAGE_KEY);
+    return raw ? new Set(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveChimedIds(set) {
+  try {
+    sessionStorage.setItem(CHIME_STORAGE_KEY, JSON.stringify([...set].slice(-100)));
+  } catch {}
+}
+
+async function updateNotificationBadge({ playToneOnNew = false } = {}) {
   try {
     const badge = document.querySelector('#header-notification-badge');
     if (!badge || !isSignedIn()) return;
     const res = await requestCommunity('notifications');
-    if (res?.items) {
-      const pendingCount = res.items.filter(n => n.type === 'issue-resolved-verify' && n.resolutionStatus === 'pending').length;
-      if (pendingCount > 0) {
-        badge.textContent = pendingCount > 9 ? '9+' : pendingCount;
-        badge.hidden = false;
+    if (res && Array.isArray(res.items)) {
+      cachedNotifications = res.items;
+      const unreadItems = res.items.filter(n => n.read === false);
+      const unreadCount = typeof res.unreadCount === 'number' ? res.unreadCount : unreadItems.length;
+      const drawer = document.querySelector('#notif-drawer');
+      const isDrawerOpen = Boolean(drawer && !drawer.hidden && drawer.classList.contains('is-open'));
+
+      badge.hidden = isDrawerOpen || unreadCount <= 0;
+
+      // Track newly arrived unread notifications to play chime once
+      let chimedSet = getChimedIds();
+      const firstSeed = !chimedSet;
+      if (!chimedSet) chimedSet = new Set();
+
+      let hasBrandNew = false;
+      for (const item of unreadItems) {
+        const sid = String(item._id || '');
+        if (sid && !chimedSet.has(sid)) {
+          chimedSet.add(sid);
+          if (!firstSeed) hasBrandNew = true;
+        }
+      }
+      saveChimedIds(chimedSet);
+
+      if (hasBrandNew && playToneOnNew) {
+        playNotificationTone();
+      }
+
+      if (isDrawerOpen) {
+        renderNotificationDrawer();
       } else {
-        badge.hidden = true;
+        updateDrawerPendingCount();
       }
     }
   } catch {}
 }
 window.updateNotificationBadge = updateNotificationBadge;
+
+function stopNotificationStream() {
+  if (notifStream) {
+    try { notifStream.close(); } catch {}
+    notifStream = null;
+  }
+  if (notifPollTimer) {
+    clearInterval(notifPollTimer);
+    notifPollTimer = null;
+  }
+}
+
+function startNotificationStream() {
+  if (!/^https?:$/.test(location.protocol) || !isSignedIn()) return;
+  if (!notifStream && 'EventSource' in window) {
+    try {
+      notifStream = new EventSource('/api/events');
+      notifStream.addEventListener('reports', () => {
+        window.dispatchEvent(new CustomEvent('ebfk-reports-stream-update'));
+        clearTimeout(notifDebounceTimer);
+        notifDebounceTimer = setTimeout(() => {
+          updateNotificationBadge({ playToneOnNew: true });
+        }, 250);
+      });
+    } catch {}
+  }
+  if (!notifPollTimer) {
+    notifPollTimer = setInterval(() => {
+      if (!document.hidden && isSignedIn()) {
+        updateNotificationBadge({ playToneOnNew: true });
+      }
+    }, 25000);
+  }
+}
 
 // Update Profile in Header and Dialog
 function updateProfile(email, account, { initialSync = false, newSignIn = false } = {}) {
@@ -334,7 +478,15 @@ function updateProfile(email, account, { initialSync = false, newSignIn = false 
   if (profileButton) profileButton.hidden = !signedIn;
   const notifBtn = document.querySelector('.notification-button');
   if (notifBtn) notifBtn.hidden = !signedIn;
-  if (signedIn) updateNotificationBadge();
+  if (signedIn) {
+    updateNotificationBadge({ playToneOnNew: false });
+    startNotificationStream();
+  } else {
+    stopNotificationStream();
+    cachedNotifications = [];
+    const badge = document.querySelector('#header-notification-badge');
+    if (badge) badge.hidden = true;
+  }
 
   const photo = account?.photo || account?.picture;
   if (photo) {
@@ -436,3 +588,427 @@ if (btnSignOut) {
     if (firstHeaderBtn) firstHeaderBtn.focus();
   });
 }
+
+// =========================================================================
+// Global Right-Side Slide-Over Notification Drawer & Dispute Verification UI
+// =========================================================================
+document.body.insertAdjacentHTML('beforeend', `
+  <div class="notif-drawer-backdrop" id="notif-drawer-backdrop" hidden></div>
+  <aside class="notif-drawer" id="notif-drawer" role="dialog" aria-modal="true" aria-labelledby="notif-drawer-title" hidden>
+    <div class="notif-drawer-header">
+      <div class="notif-drawer-title-wrap">
+        <i data-icon="bell"></i>
+        <h2 id="notif-drawer-title">Notifications</h2>
+      </div>
+      <button type="button" class="close notif-drawer-close" id="notif-drawer-close" aria-label="Close notifications">×</button>
+    </div>
+    <div class="notif-drawer-tabs" role="tablist" aria-label="Filter notifications">
+      <button type="button" class="notif-drawer-tab is-active" data-notif-filter="all" role="tab" aria-selected="true">All</button>
+      <button type="button" class="notif-drawer-tab" data-notif-filter="pending" role="tab" aria-selected="false">
+        Verifications <span class="notif-tab-count" id="drawer-pending-count" hidden>0</span>
+      </button>
+    </div>
+    <div class="notif-drawer-body" id="notif-drawer-list">
+      <p class="notif-drawer-empty">No notifications yet.</p>
+    </div>
+  </aside>
+
+  <dialog class="auth-dialog global-dispute-dialog" id="global-dispute-dialog" aria-labelledby="global-dispute-title">
+    <div class="global-dispute-box">
+      <div class="global-dispute-header">
+        <h2 id="global-dispute-title">Dispute Resolution</h2>
+        <button class="close" type="button" data-close-global-dispute aria-label="Close">×</button>
+      </div>
+      <form id="global-dispute-form">
+        <p class="global-dispute-sub">Upload proof showing this issue is still unresolved and explain what remains unfixed. The issue will reopen in City Problems and the reporter's profile.</p>
+        <label class="global-dispute-label" for="global-dispute-photo">Proof Photo *</label>
+        <div class="global-dispute-upload" id="global-dispute-upload-box">
+          <input type="file" id="global-dispute-photo" accept="image/png,image/jpeg,image/webp" class="visually-hidden" required>
+          <div id="global-dispute-prompt">
+            <i data-icon="camera" style="width:22px;height:22px;margin-bottom:.25rem;"></i>
+            <div style="font-size:.86rem;font-weight:700;">Click to upload proof photo</div>
+            <div style="font-size:.75rem;color:#fca5a5;">PNG, JPG, or WebP</div>
+          </div>
+          <div class="global-dispute-preview" id="global-dispute-preview-wrap" hidden>
+            <img id="global-dispute-preview-img" alt="Dispute proof preview">
+          </div>
+        </div>
+        <label class="global-dispute-label" for="global-dispute-remarks">Reason / Remarks *</label>
+        <textarea id="global-dispute-remarks" name="remarks" class="global-dispute-textarea" rows="3" placeholder="Explain why the issue is not resolved..." required maxlength="500"></textarea>
+        <p id="global-dispute-status" class="form-status" role="status"></p>
+        <div class="global-dispute-actions">
+          <button type="submit" class="pill bright" id="global-dispute-submit" style="background:#ef4444;border-color:#f87171;color:#fff;">Submit Refusal Proof</button>
+          <button type="button" class="pill outline" data-close-global-dispute>Cancel</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+`);
+
+const notifDrawerBackdrop = document.querySelector('#notif-drawer-backdrop');
+const notifDrawer = document.querySelector('#notif-drawer');
+const notifDrawerList = document.querySelector('#notif-drawer-list');
+const notifDrawerClose = document.querySelector('#notif-drawer-close');
+const drawerPendingCount = document.querySelector('#drawer-pending-count');
+const notifFilterTabs = document.querySelectorAll('.notif-drawer-tab');
+
+const globalDisputeDialog = document.querySelector('#global-dispute-dialog');
+const globalDisputeForm = document.querySelector('#global-dispute-form');
+const globalDisputeUploadBox = document.querySelector('#global-dispute-upload-box');
+const globalDisputePhotoInput = document.querySelector('#global-dispute-photo');
+const globalDisputePrompt = document.querySelector('#global-dispute-prompt');
+const globalDisputePreviewWrap = document.querySelector('#global-dispute-preview-wrap');
+const globalDisputePreviewImg = document.querySelector('#global-dispute-preview-img');
+const globalDisputeRemarks = document.querySelector('#global-dispute-remarks');
+const globalDisputeStatus = document.querySelector('#global-dispute-status');
+const globalDisputeSubmit = document.querySelector('#global-dispute-submit');
+
+let activeGlobalDisputeNotifId = null;
+let activeGlobalDisputePhoto = null;
+
+function updateDrawerPendingCount() {
+  const count = cachedNotifications.filter(n => n.type === 'issue-resolved-verify' && n.resolutionStatus === 'pending').length;
+  if (drawerPendingCount) {
+    drawerPendingCount.textContent = count;
+    drawerPendingCount.hidden = count <= 0;
+  }
+}
+
+function getNotifIconMeta(type) {
+  switch (type) {
+    case 'report-like':
+    case 'opinion-support':
+      return { icon: 'heart', cls: 'is-heart' };
+    case 'report-confirm':
+    case 'resolution-verified':
+      return { icon: 'check-circle', cls: '' };
+    case 'opinion-comment':
+    case 'comment-reply':
+    case 'report-comment':
+      return { icon: 'comment', cls: 'is-comment' };
+    case 'issue-resolved-verify':
+      return { icon: 'shield-check', cls: '' };
+    case 'resolution-disputed':
+      return { icon: 'flag', cls: 'is-dispute' };
+    default:
+      return { icon: 'bell', cls: '' };
+  }
+}
+
+function buildNotifText(n) {
+  if (n.message) return n.message;
+  if (n.type === 'issue-resolved-verify') {
+    return `"${n.reportTitle || n.title || 'Civic Issue'}" was marked resolved by ${n.solvedBy || 'Authority'}.`;
+  }
+  if (n.type === 'report-merged') {
+    return 'Your report was merged into an existing verified community issue.';
+  }
+  return n.title || 'New community notification.';
+}
+
+function renderNotificationDrawer() {
+  if (!notifDrawerList) return;
+  updateDrawerPendingCount();
+
+  let list = cachedNotifications;
+  if (notifDrawerFilter === 'pending') {
+    list = cachedNotifications.filter(n => n.type === 'issue-resolved-verify' && n.resolutionStatus === 'pending');
+  }
+
+  if (!list.length) {
+    notifDrawerList.innerHTML = `<p class="notif-drawer-empty">${
+      notifDrawerFilter === 'pending' ? 'No pending resolution verifications.' : 'You have no notifications yet.'
+    }</p>`;
+    return;
+  }
+
+  notifDrawerList.innerHTML = '';
+  for (const n of list) {
+    const item = document.createElement('div');
+    const isVerify = n.type === 'issue-resolved-verify';
+    const isPending = isVerify && n.resolutionStatus === 'pending';
+    const isUnread = n.read === false;
+    const { icon, cls } = getNotifIconMeta(n.type);
+    const navUrl = n.opinionId
+      ? `opinion.html#${encodeURIComponent(n.opinionId)}`
+      : n.reportId
+        ? `explore.html#report-${encodeURIComponent(n.reportId)}`
+        : '';
+
+    item.className = 'notif-item'
+      + (isUnread ? ' is-unread' : '')
+      + (isPending ? ' is-pending-verify' : '')
+      + (navUrl && !isPending ? ' is-clickable' : '');
+
+    let extraHtml = '';
+    if (isVerify) {
+      const beforeImg = n.beforeImage || '';
+      const afterImg = n.afterImage || '';
+      const thumbsHtml = (beforeImg || afterImg) ? `
+        <div class="notif-item-thumbs">
+          ${beforeImg ? `<div class="notif-item-thumb"><img src="${escapeNotifHtml(beforeImg)}" alt="Before" loading="lazy"><span class="tag-before">Before</span></div>` : ''}
+          ${afterImg ? `<div class="notif-item-thumb"><img src="${escapeNotifHtml(afterImg)}" alt="After" loading="lazy"><span class="tag-after">After</span></div>` : ''}
+        </div>
+      ` : '';
+
+      let statusOrActions = '';
+      if (n.resolutionStatus === 'verified') {
+        statusOrActions = `<div class="notif-inline-status is-verified"><i data-icon="check"></i> Confirmed Resolved</div>`;
+      } else if (n.resolutionStatus === 'disputed') {
+        statusOrActions = `<div class="notif-inline-status is-disputed"><i data-icon="close"></i> Refused &amp; Proof Submitted</div>`;
+      } else if (n.resolutionStatus === 'reopened') {
+        statusOrActions = `<div class="notif-inline-status is-disputed"><i data-icon="refresh"></i> Reopened by Community Dispute</div>`;
+      } else {
+        statusOrActions = `
+          <p class="notif-item-sub" style="color:#c6ff71;font-weight:700;margin-top:.2rem;">Has this issue actually been resolved?</p>
+          <div class="notif-item-actions">
+            <button type="button" class="notif-mini-btn confirm" data-drawer-verify="${escapeNotifHtml(n._id)}">
+              <i data-icon="check"></i> Yes, Resolved
+            </button>
+            <button type="button" class="notif-mini-btn dispute" data-drawer-dispute="${escapeNotifHtml(n._id)}">
+              <i data-icon="close"></i> Refuse (Proof)
+            </button>
+          </div>
+        `;
+      }
+
+      extraHtml = `
+        ${n.remarks ? `<p class="notif-item-sub">Notes: ${escapeNotifHtml(n.remarks)}</p>` : ''}
+        ${thumbsHtml}
+        ${statusOrActions}
+      `;
+    } else if (n.type === 'resolution-disputed') {
+      extraHtml = `
+        ${n.disputeRemarks ? `<p class="notif-item-sub">Reason: "${escapeNotifHtml(n.disputeRemarks)}"</p>` : ''}
+        ${n.disputePhoto ? `<div class="notif-dispute-thumb"><img src="${escapeNotifHtml(n.disputePhoto)}" alt="Dispute proof" loading="lazy"></div>` : ''}
+      `;
+    }
+
+    item.innerHTML = `
+      <div class="notif-item-icon ${cls}"><i data-icon="${icon}"></i></div>
+      <div class="notif-item-main">
+        <p class="notif-item-text">${escapeNotifHtml(buildNotifText(n))}</p>
+        ${extraHtml}
+        <span class="notif-item-time">${formatNotifTime(n.createdAt)}</span>
+      </div>
+    `;
+
+    if (navUrl && !isPending) {
+      item.addEventListener('click', ev => {
+        if (ev.target.closest('button, a, img')) return;
+        closeNotificationDrawer();
+        location.href = navUrl;
+      });
+    }
+
+    notifDrawerList.appendChild(item);
+  }
+
+  window.renderIcons?.(notifDrawerList);
+
+  notifDrawerList.querySelectorAll('[data-drawer-verify]').forEach(btn => {
+    btn.addEventListener('click', async ev => {
+      ev.stopPropagation();
+      const id = btn.dataset.drawerVerify;
+      btn.disabled = true;
+      try {
+        await requestCommunity(`notifications/${encodeURIComponent(id)}/response`, { decision: 'verified' });
+        const target = cachedNotifications.find(x => String(x._id) === String(id));
+        if (target) { target.resolutionStatus = 'verified'; target.read = true; }
+        renderNotificationDrawer();
+      } catch (err) {
+        alert(err.message || 'Could not submit verification.');
+        btn.disabled = false;
+      }
+    });
+  });
+
+  notifDrawerList.querySelectorAll('[data-drawer-dispute]').forEach(btn => {
+    btn.addEventListener('click', ev => {
+      ev.stopPropagation();
+      openGlobalDisputeModal(btn.dataset.drawerDispute);
+    });
+  });
+}
+
+async function openNotificationDrawer() {
+  if (!notifDrawer || !notifDrawerBackdrop) return;
+  if (!isSignedIn()) {
+    showAccountPanel();
+    return;
+  }
+  notifDrawerBackdrop.hidden = false;
+  notifDrawer.hidden = false;
+  requestAnimationFrame(() => notifDrawer.classList.add('is-open'));
+  document.querySelectorAll('.notification-button').forEach(b => b.setAttribute('aria-expanded', 'true'));
+  window.renderIcons?.(notifDrawer);
+
+  // Immediately clear red dot & mark notifications read on server
+  const badge = document.querySelector('#header-notification-badge');
+  if (badge) badge.hidden = true;
+
+  if (notifDrawerList && !cachedNotifications.length) {
+    notifDrawerList.innerHTML = '<p class="notif-drawer-empty">Loading notifications…</p>';
+  } else {
+    renderNotificationDrawer();
+  }
+
+  try {
+    await requestCommunity('notifications/read', {});
+  } catch {}
+  try {
+    const res = await requestCommunity('notifications');
+    if (res && Array.isArray(res.items)) {
+      cachedNotifications = res.items.map(n => ({ ...n, read: true }));
+      renderNotificationDrawer();
+    }
+  } catch {}
+}
+
+function closeNotificationDrawer() {
+  if (!notifDrawer || !notifDrawerBackdrop) return;
+  notifDrawer.classList.remove('is-open');
+  document.querySelectorAll('.notification-button').forEach(b => b.setAttribute('aria-expanded', 'false'));
+  setTimeout(() => {
+    if (!notifDrawer.classList.contains('is-open')) {
+      notifDrawer.hidden = true;
+      notifDrawerBackdrop.hidden = true;
+    }
+  }, 240);
+}
+
+document.addEventListener('click', ev => {
+  const notifBtn = ev.target.closest('.notification-button');
+  if (notifBtn) {
+    ev.preventDefault();
+    if (notifDrawer?.classList.contains('is-open')) closeNotificationDrawer();
+    else openNotificationDrawer();
+  }
+});
+
+notifDrawerClose?.addEventListener('click', closeNotificationDrawer);
+notifDrawerBackdrop?.addEventListener('click', closeNotificationDrawer);
+document.addEventListener('keydown', ev => {
+  if (ev.key === 'Escape' && notifDrawer?.classList.contains('is-open')) {
+    closeNotificationDrawer();
+  }
+});
+
+notifFilterTabs.forEach(tab => {
+  tab.addEventListener('click', () => {
+    notifFilterTabs.forEach(t => {
+      const active = t === tab;
+      t.classList.toggle('is-active', active);
+      t.setAttribute('aria-selected', String(active));
+    });
+    notifDrawerFilter = tab.dataset.notifFilter || 'all';
+    renderNotificationDrawer();
+  });
+});
+
+function openGlobalDisputeModal(notifId) {
+  if (!globalDisputeDialog) return;
+  activeGlobalDisputeNotifId = notifId;
+  activeGlobalDisputePhoto = null;
+  globalDisputeForm?.reset();
+  if (globalDisputePrompt) globalDisputePrompt.hidden = false;
+  if (globalDisputePreviewWrap) globalDisputePreviewWrap.hidden = true;
+  if (globalDisputePreviewImg) globalDisputePreviewImg.removeAttribute('src');
+  if (globalDisputeStatus) globalDisputeStatus.textContent = '';
+  if (globalDisputeSubmit) globalDisputeSubmit.disabled = false;
+  window.renderIcons?.(globalDisputeDialog);
+  globalDisputeDialog.showModal();
+}
+
+globalDisputeDialog?.querySelectorAll('[data-close-global-dispute]').forEach(btn => {
+  btn.addEventListener('click', () => globalDisputeDialog.close());
+});
+
+if (globalDisputeUploadBox && globalDisputePhotoInput) {
+  globalDisputeUploadBox.addEventListener('click', () => globalDisputePhotoInput.click());
+  globalDisputePhotoInput.addEventListener('change', () => {
+    const file = globalDisputePhotoInput.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const maxDim = 1200;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        activeGlobalDisputePhoto = dataUrl;
+        if (globalDisputePreviewImg) globalDisputePreviewImg.src = dataUrl;
+        if (globalDisputePrompt) globalDisputePrompt.hidden = true;
+        if (globalDisputePreviewWrap) globalDisputePreviewWrap.hidden = false;
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+if (globalDisputeForm) {
+  globalDisputeForm.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    if (!activeGlobalDisputeNotifId) return;
+    if (!activeGlobalDisputePhoto) {
+      if (globalDisputeStatus) {
+        globalDisputeStatus.textContent = 'Please upload a proof photo showing the issue still exists.';
+        globalDisputeStatus.style.color = '#ff6b6b';
+      }
+      return;
+    }
+    const remarks = globalDisputeRemarks?.value.trim() || '';
+    if (!remarks) {
+      if (globalDisputeStatus) {
+        globalDisputeStatus.textContent = 'Please provide remarks explaining why the issue is not resolved.';
+        globalDisputeStatus.style.color = '#ff6b6b';
+      }
+      return;
+    }
+    if (globalDisputeSubmit) globalDisputeSubmit.disabled = true;
+    if (globalDisputeStatus) {
+      globalDisputeStatus.textContent = 'Submitting refusal proof…';
+      globalDisputeStatus.style.color = '#86efac';
+    }
+    try {
+      await requestCommunity(`notifications/${encodeURIComponent(activeGlobalDisputeNotifId)}/response`, {
+        decision: 'disputed',
+        remarks,
+        proofPhoto: activeGlobalDisputePhoto
+      });
+      const target = cachedNotifications.find(x => String(x._id) === String(activeGlobalDisputeNotifId));
+      if (target) {
+        target.resolutionStatus = 'disputed';
+        target.disputeRemarks = remarks;
+        target.read = true;
+      }
+      if (globalDisputeStatus) globalDisputeStatus.textContent = 'Dispute submitted. Issue reopened! ✓';
+      window.dispatchEvent(new CustomEvent('ebfk-report-reopened', { detail: { reportId: target?.reportId } }));
+      setTimeout(() => {
+        globalDisputeDialog.close();
+        renderNotificationDrawer();
+      }, 500);
+    } catch (err) {
+      if (globalDisputeStatus) {
+        globalDisputeStatus.textContent = err.message || 'Could not submit dispute proof.';
+        globalDisputeStatus.style.color = '#ff6b6b';
+      }
+      if (globalDisputeSubmit) globalDisputeSubmit.disabled = false;
+    }
+  });
+}
+

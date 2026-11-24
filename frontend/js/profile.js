@@ -597,7 +597,7 @@
     }
   }
 
-  // Listen for resolution events from anywhere
+  // Listen for resolution & reopen events from anywhere
   window.addEventListener('ebfk-report-resolved', ({ detail }) => {
     if (detail?.id) {
       userReports = userReports.filter(r => r.id !== detail.id);
@@ -608,6 +608,12 @@
       renderReports();
       renderResolved();
     }
+  });
+  window.addEventListener('ebfk-report-reopened', () => {
+    loadProfile();
+  });
+  window.addEventListener('ebfk-reports-stream-update', () => {
+    loadProfile();
   });
 
   loadProfile();

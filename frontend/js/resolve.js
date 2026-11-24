@@ -320,8 +320,14 @@
     });
   }
 
-  // Listen for resolution events from other tabs/pages
+  // Listen for resolution & reopen events from other tabs/pages
   window.addEventListener('ebfk-report-resolved', () => {
+    loadResolvedFeed();
+  });
+  window.addEventListener('ebfk-report-reopened', () => {
+    loadResolvedFeed();
+  });
+  window.addEventListener('ebfk-reports-stream-update', () => {
     loadResolvedFeed();
   });
 

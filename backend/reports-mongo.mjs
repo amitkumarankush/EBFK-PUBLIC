@@ -37,6 +37,24 @@ export function getReportStore() {
       writer = job.catch(() => {});
       return job;
     }
+    async function saveMediaFile(photoFile) {
+      if (!photoFile?.content) return '';
+      const mediaId = await allocate('media');
+      if (cloud && photoFile.type?.startsWith('image/')) {
+        try {
+          const photo = await cloud.upload(photoFile);
+          await photoAssets.insertOne({_id:mediaId, ...photo});
+          return '/api/media/' + mediaId;
+        } catch (e) {
+          console.error('Cloudinary media upload fallback to GridFS:', e);
+        }
+      }
+      await pipeline(
+        Readable.from([photoFile.content]),
+        bucket.openUploadStreamWithId(mediaId, String(mediaId), {metadata:{type:photoFile.type || 'image/jpeg'}})
+      );
+      return '/api/media/' + mediaId;
+    }
     function publicReport(record, visitor, author) {
       const {_id, accountId, reporter, cityKey, stateKey, verified, riskLevel, ...rest} = record;
       if (author || reporter) {
@@ -92,7 +110,7 @@ export function getReportStore() {
         });
       },
       async confirmationLocation(id) {
-        return reports.findOne({_id:id,...visibleReport},{projection:{city:1,state:1,accountId:1,'reporter.email':1}});
+        return reports.findOne({_id:id,...visibleReport},{projection:{title:1,city:1,state:1,accountId:1,'reporter.email':1}});
       },
       async get(id,visitor,req) {
         const report=await reports.findOne({_id:id,...visibleReport});
@@ -132,23 +150,7 @@ export function getReportStore() {
           }
           let afterImageUrl = resolutionData.afterImage || '';
           if (afterPhotoFile && afterPhotoFile.content) {
-            const mediaId = await allocate('media');
-            if (cloud && afterPhotoFile.type?.startsWith('image/')) {
-              try {
-                const photo = await cloud.upload(afterPhotoFile);
-                await photoAssets.insertOne({_id:mediaId, ...photo});
-                afterImageUrl = '/api/media/' + mediaId;
-              } catch (e) {
-                console.error('Cloudinary resolution upload fallback to GridFS:', e);
-              }
-            }
-            if (!afterImageUrl) {
-              await pipeline(
-                Readable.from([afterPhotoFile.content]),
-                bucket.openUploadStreamWithId(mediaId, String(mediaId), {metadata:{type:afterPhotoFile.type || 'image/jpeg'}})
-              );
-              afterImageUrl = '/api/media/' + mediaId;
-            }
+            afterImageUrl = await saveMediaFile(afterPhotoFile);
           }
           const resolvedData = {
             afterImage: afterImageUrl,
@@ -161,23 +163,62 @@ export function getReportStore() {
               status: 'resolved',
               resolvedData,
               updatedAt: Date.now()
-            }
+            },
+            $unset: { disputedResolution: '' }
           };
           await reports.updateOne({_id:id}, update);
           const updatedRow = await reports.findOne({_id:id});
           return updatedRow ? (await expose([updatedRow], undefined, undefined, true))[0] : null;
         });
       },
+      async saveMediaDataUrl(dataUrl) {
+        if (typeof dataUrl !== 'string') return '';
+        const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+        if (!match) return '';
+        const content = Buffer.from(match[2], 'base64');
+        if (!content.length || content.length > 15 * 1024 * 1024) return '';
+        return saveMediaFile({ type: match[1], content });
+      },
       async recordResolutionResponse(reportId, response) {
         return serialize(async () => {
-          const update = {
-            $push: { resolutionResponses: response },
-            ...(response.decision === 'disputed'
-              ? { $inc: { resolutionDisputeCount: 1 } }
-              : { $inc: { resolutionVerifiedCount: 1 } })
-          };
-          await reports.updateOne({_id:reportId}, update);
-          return true;
+          const existing = await reports.findOne(
+            {_id:reportId},
+            {projection:{_id:1, title:1, accountId:1, resolvedData:1}}
+          );
+          if (!existing) return null;
+          if (response.decision === 'disputed') {
+            const setFields = {
+              status: 'open',
+              updatedAt: Date.now(),
+              disputedResolution: {
+                disputedBy: response.userName || 'Community member',
+                remarks: response.disputeRemarks || '',
+                proofPhoto: response.disputePhoto || '',
+                disputedAt: response.respondedAt || Date.now()
+              }
+            };
+            if (existing.resolvedData) {
+              setFields.lastResolvedData = existing.resolvedData;
+            }
+            await reports.updateOne(
+              {_id:reportId},
+              {
+                $set: setFields,
+                $unset: { resolvedData: '' },
+                $push: { resolutionResponses: response },
+                $inc: { resolutionDisputeCount: 1 }
+              }
+            );
+          } else {
+            await reports.updateOne(
+              {_id:reportId},
+              {
+                $push: { resolutionResponses: response },
+                $inc: { resolutionVerifiedCount: 1 }
+              }
+            );
+          }
+          return existing;
         });
       },
       async resolvedFeed({ city, category, timeframe, visitor, req } = {}) {
@@ -235,14 +276,31 @@ export function getReportStore() {
           }
         };
       },
-      async toggleLike(id,visitor) {
+      async toggleLike(id, visitor, actorAccount = null) {
         return serialize(async()=>{
-          if (!await reports.findOne({_id:id,...visibleReport},{projection:{_id:1}})) return null;
+          const existingReport = await reports.findOne({_id:id,...visibleReport},{projection:{_id:1,accountId:1,title:1}});
+          if (!existingReport) return null;
           const filter={reportId:id,visitor};
           const removed=await likes.deleteOne(filter);
           if (!removed.deletedCount) await likes.updateOne(filter,{$setOnInsert:filter},{upsert:true});
           const likeCount=await likes.countDocuments({reportId:id});
           const row=await reports.findOneAndUpdate({_id:id},{$set:{likeCount}},{returnDocument:'after'});
+          if (!removed.deletedCount && actorAccount && existingReport.accountId && !existingReport.accountId.equals(actorAccount._id)) {
+            try {
+              await db.collection('notifications').insertOne({
+                accountId: existingReport.accountId,
+                type: 'report-like',
+                actorName: actorAccount.name || 'Someone',
+                reportId: id,
+                title: existingReport.title || 'Your report',
+                message: `${actorAccount.name || 'Someone'} liked your report "${existingReport.title || 'Civic Issue'}"`,
+                read: false,
+                createdAt: Date.now()
+              });
+            } catch (e) {
+              console.error('Failed to insert report-like notification:', e);
+            }
+          }
           return (await expose([row],visitor))[0];
         });
       },

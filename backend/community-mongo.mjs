@@ -67,7 +67,9 @@ export async function recordMergeNotification(req, reportId) {
   const {db}=await communityStore();
   const account=await accountForRequest(req,db);
   if (account) await db.collection('notifications').insertOne({
-    accountId:account._id, type:'report-merged', reportId, createdAt:Date.now()
+    accountId:account._id, type:'report-merged', reportId,
+    message:'Your report was merged into a verified community issue.',
+    read:false, createdAt:Date.now()
   });
 }
 
@@ -250,6 +252,24 @@ export async function handleCommunity(req,res,url,json,notify,reportExists,confi
         record.reportId=body.reportId;
       }
       const inserted=await collection('opinions').insertOne(record);
+      if (record.reportId) {
+        try {
+          const linkedReport = await confirmationLocation(record.reportId);
+          if (linkedReport?.accountId && !linkedReport.accountId.equals(user._id)) {
+            await collection('notifications').insertOne({
+              accountId: linkedReport.accountId,
+              type: 'report-comment',
+              actorName: user.name || 'Someone',
+              reportId: record.reportId,
+              opinionId: String(inserted.insertedId),
+              title: linkedReport.title || record.title,
+              message: `${user.name || 'Someone'} shared an opinion on your report "${linkedReport.title || 'Civic Issue'}"`,
+              read: false,
+              createdAt: Date.now()
+            });
+          }
+        } catch {}
+      }
       notify();
       return send(201,{id:inserted.insertedId});
     }
@@ -270,7 +290,8 @@ export async function handleCommunity(req,res,url,json,notify,reportExists,confi
     }
     if (resource==='opinions' && ['support','bookmark','flag'].includes(nested) && parts.length===3 && ['GET','POST'].includes(method)) {
       const opinionId=objectId(id);
-      if (!await collection('opinions').findOne({_id:opinionId,deleted:{$ne:true}})) throw failure(404,'Opinion unavailable.');
+      const opinion=await collection('opinions').findOne({_id:opinionId,deleted:{$ne:true}});
+      if (!opinion) throw failure(404,'Opinion unavailable.');
       if (method==='GET') {
         const user=await account();
         const active=user && await collection('opinionActions').findOne({opinionId,kind:nested,accountId:user._id});
@@ -281,8 +302,27 @@ export async function handleCommunity(req,res,url,json,notify,reportExists,confi
       const user=await requireAccount(),body=await readBody(req);
       const filter={opinionId,kind:nested,accountId:user._id};
       const active=nested==='flag' || body.active===true;
-      if (active) await collection('opinionActions').updateOne(filter,{$setOnInsert:{...filter,createdAt:Date.now()}},{upsert:true});
-      else await collection('opinionActions').deleteOne(filter);
+      let newlyAdded=false;
+      if (active) {
+        const resUpsert=await collection('opinionActions').updateOne(filter,{$setOnInsert:{...filter,createdAt:Date.now()}},{upsert:true});
+        newlyAdded=resUpsert.upsertedCount>0;
+      } else {
+        await collection('opinionActions').deleteOne(filter);
+      }
+      if (nested==='support' && newlyAdded && opinion.accountId && !opinion.accountId.equals(user._id)) {
+        try {
+          await collection('notifications').insertOne({
+            accountId: opinion.accountId,
+            type: 'opinion-support',
+            actorName: user.name || 'Someone',
+            opinionId: String(opinionId),
+            title: opinion.title || 'Your opinion',
+            message: `${user.name || 'Someone'} liked your opinion "${opinion.title || 'Opinion'}"`,
+            read: false,
+            createdAt: Date.now()
+          });
+        } catch {}
+      }
       if (nested==='support') notify();
       return send(200,{active,...nested==='support' && {
         count:await collection('opinionActions').countDocuments({opinionId,kind:'support'})
@@ -290,7 +330,8 @@ export async function handleCommunity(req,res,url,json,notify,reportExists,confi
     }
     if (resource==='opinions' && nested==='comments' && parts.length===3) {
       const opinionId=objectId(id);
-      if (!await collection('opinions').findOne({_id:opinionId,deleted:{$ne:true}})) throw failure(404,'Opinion unavailable.');
+      const opinion=await collection('opinions').findOne({_id:opinionId,deleted:{$ne:true}});
+      if (!opinion) throw failure(404,'Opinion unavailable.');
       if (method==='GET') {
         const after=url.searchParams.get('after');
         const query={opinionId,...after && {_id:{$gt:objectId(after)}}};
@@ -302,8 +343,54 @@ export async function handleCommunity(req,res,url,json,notify,reportExists,confi
         if (!user.city?.trim() || !user.state?.trim()) throw failure(400,'Please complete your profile (city and state) before commenting.');
         if (!message) throw failure(400,'Comment text required.');
         const parentId=body.parentId ? objectId(body.parentId) : null;
-        if (parentId && !(await collection('comments').findOne({_id:parentId,opinionId}))) throw failure(404,'Parent comment unavailable.');
+        const parentComment = parentId ? await collection('comments').findOne({_id:parentId,opinionId}) : null;
+        if (parentId && !parentComment) throw failure(404,'Parent comment unavailable.');
         const result=await collection('comments').insertOne({opinionId,parentId,message,author:user.name,accountId:user._id,createdAt:Date.now()});
+        try {
+          const snippet = message.slice(0, 60) + (message.length > 60 ? '...' : '');
+          if (opinion.accountId && !opinion.accountId.equals(user._id)) {
+            await collection('notifications').insertOne({
+              accountId: opinion.accountId,
+              type: 'opinion-comment',
+              actorName: user.name || 'Someone',
+              opinionId: String(opinionId),
+              title: opinion.title || 'Your opinion',
+              message: `${user.name || 'Someone'} commented on your opinion "${opinion.title || 'Opinion'}": "${snippet}"`,
+              read: false,
+              createdAt: Date.now()
+            });
+          }
+          if (parentComment?.accountId && !parentComment.accountId.equals(user._id) &&
+              (!opinion.accountId || !parentComment.accountId.equals(opinion.accountId))) {
+            await collection('notifications').insertOne({
+              accountId: parentComment.accountId,
+              type: 'comment-reply',
+              actorName: user.name || 'Someone',
+              opinionId: String(opinionId),
+              title: opinion.title || 'Discussion reply',
+              message: `${user.name || 'Someone'} replied to your comment: "${snippet}"`,
+              read: false,
+              createdAt: Date.now()
+            });
+          }
+          if (opinion.reportId) {
+            const linkedReport = await confirmationLocation(opinion.reportId);
+            if (linkedReport?.accountId && !linkedReport.accountId.equals(user._id) &&
+                (!opinion.accountId || !linkedReport.accountId.equals(opinion.accountId))) {
+              await collection('notifications').insertOne({
+                accountId: linkedReport.accountId,
+                type: 'report-comment',
+                actorName: user.name || 'Someone',
+                reportId: opinion.reportId,
+                opinionId: String(opinionId),
+                title: linkedReport.title || opinion.title,
+                message: `${user.name || 'Someone'} commented on "${linkedReport.title || 'your report'}": "${snippet}"`,
+                read: false,
+                createdAt: Date.now()
+              });
+            }
+          }
+        } catch {}
         notify();
         return send(201,{id:result.insertedId});
       }
@@ -358,10 +445,18 @@ export async function handleCommunity(req,res,url,json,notify,reportExists,confi
     if (resource==='notifications' && method==='GET' && !id) {
       const user=await requireAccount();
       const before=url.searchParams.get('before');
-      const rows=await collection('notifications')
-        .find({accountId:user._id,...before && {_id:{$lt:objectId(before)}}},{projection:{accountId:0}})
-        .sort({_id:-1}).limit(30).toArray();
-      return send(200,{items:rows.slice(0,30),next:rows.length>30 ? rows[29]._id : null});
+      const [rows, unreadCount]=await Promise.all([
+        collection('notifications')
+          .find({accountId:user._id,...before && {_id:{$lt:objectId(before)}}},{projection:{accountId:0}})
+          .sort({_id:-1}).limit(31).toArray(),
+        collection('notifications').countDocuments({accountId:user._id,read:false})
+      ]);
+      return send(200,{items:rows.slice(0,30),next:rows.length>30 ? rows[29]._id : null,unreadCount});
+    }
+    if (resource==='notifications' && id==='read' && !nested && method==='POST') {
+      const user=await requireAccount();
+      await collection('notifications').updateMany({accountId:user._id,read:{$ne:true}},{$set:{read:true}});
+      return send(200,{ok:true});
     }
     if (resource==='notifications' && parts.length===3 && nested==='response' && method==='POST') {
       const user=await requireAccount();
@@ -374,24 +469,30 @@ export async function handleCommunity(req,res,url,json,notify,reportExists,confi
 
       const updateData={
         resolutionStatus: decision,
-        respondedAt: Date.now()
+        respondedAt: Date.now(),
+        read: true
       };
+
+      const store = await (await import('./reports-mongo.mjs')).getReportStore();
 
       if (decision==='disputed') {
         const remarks=text(body.remarks,500);
         if (!remarks) throw failure(400,'Please provide remarks explaining why the issue is not resolved.');
         if (!body.proofPhoto) throw failure(400,'Proof photo is required when disputing a resolution.');
         updateData.disputeRemarks=remarks;
-        updateData.disputePhoto=body.proofPhoto;
+        let savedPhotoUrl = '';
+        try {
+          if (store?.saveMediaDataUrl) savedPhotoUrl = await store.saveMediaDataUrl(body.proofPhoto);
+        } catch {}
+        updateData.disputePhoto = savedPhotoUrl || body.proofPhoto;
       }
 
       await collection('notifications').updateOne({_id:notifId},{$set:updateData});
 
       if (notif.reportId) {
         try {
-          const store = await (await import('./reports-mongo.mjs')).getReportStore();
           if (store?.recordResolutionResponse) {
-            await store.recordResolutionResponse(notif.reportId, {
+            const reportDoc = await store.recordResolutionResponse(notif.reportId, {
               accountId: user._id,
               userName: user.name,
               decision,
@@ -399,13 +500,45 @@ export async function handleCommunity(req,res,url,json,notify,reportExists,confi
               disputePhoto: updateData.disputePhoto || null,
               respondedAt: updateData.respondedAt
             });
+            if (decision==='disputed') {
+              await collection('notifications').updateMany(
+                {reportId:notif.reportId, type:'issue-resolved-verify', resolutionStatus:'pending', _id:{$ne:notifId}},
+                {$set:{resolutionStatus:'reopened'}}
+              );
+              if (reportDoc?.accountId && !reportDoc.accountId.equals(user._id)) {
+                await collection('notifications').insertOne({
+                  accountId: reportDoc.accountId,
+                  type: 'resolution-disputed',
+                  actorName: user.name || 'Someone',
+                  reportId: notif.reportId,
+                  title: reportDoc.title || notif.reportTitle || 'Your report',
+                  message: `${user.name || 'A community member'} disputed your resolution for "${reportDoc.title || notif.reportTitle || 'this issue'}" with proof. The issue has been reopened.`,
+                  disputeRemarks: updateData.disputeRemarks,
+                  disputePhoto: updateData.disputePhoto,
+                  read: false,
+                  createdAt: Date.now()
+                });
+              }
+            } else if (reportDoc?.accountId && !reportDoc.accountId.equals(user._id)) {
+              await collection('notifications').insertOne({
+                accountId: reportDoc.accountId,
+                type: 'resolution-verified',
+                actorName: user.name || 'Someone',
+                reportId: notif.reportId,
+                title: reportDoc.title || notif.reportTitle || 'Your report',
+                message: `${user.name || 'A community member'} confirmed your resolution for "${reportDoc.title || notif.reportTitle || 'this issue'}".`,
+                read: false,
+                createdAt: Date.now()
+              });
+            }
           }
         } catch (e) {
           console.error('Failed to record resolution response on report:', e);
         }
       }
 
-      return send(200,{ok:true,status:decision});
+      notify();
+      return send(200,{ok:true,status:decision,reopened:decision==='disputed'});
     }
     if (resource==='confirmations' && !id && ['GET','POST'].includes(method)) {
       const reportId=method==='POST' ? (await readBody(req)).reportId : Number(url.searchParams.get('reportId'));
@@ -428,11 +561,27 @@ export async function handleCommunity(req,res,url,json,notify,reportExists,confi
         throw failure(403,'Only accounts with the same city and state in their profile can confirm this report.');
       }
       const confirmations=collection('confirmations');
+      let newlyConfirmed=false;
       try {
-        await confirmations.updateOne({reportId,accountId:user._id},
+        const confRes = await confirmations.updateOne({reportId,accountId:user._id},
           {$set:{local:true},$setOnInsert:{createdAt:Date.now()}},{upsert:true});
+        newlyConfirmed = confRes.upsertedCount > 0;
       } catch (error) {
         if (error.code!==11000) throw error;
+      }
+      if (newlyConfirmed && report.accountId && !report.accountId.equals(user._id)) {
+        try {
+          await collection('notifications').insertOne({
+            accountId: report.accountId,
+            type: 'report-confirm',
+            actorName: user.name || 'Someone',
+            reportId,
+            title: report.title || 'Your report',
+            message: `${user.name || 'Someone'} confirmed your report "${report.title || 'Civic Issue'}"`,
+            read: false,
+            createdAt: Date.now()
+          });
+        } catch {}
       }
       notify();
       const communityConfirmations=await confirmations.countDocuments({reportId,local:true});
