@@ -15,6 +15,16 @@ function setupReportPopup(trigger) {
   const frame = dialog.querySelector('iframe');
   document.body.append(dialog);
   trigger.addEventListener('click', () => {
+    if (typeof window.isSignedIn !== 'function' || !window.isSignedIn()) {
+      if (typeof window.showAccountPanel === 'function') {
+        window.showAccountPanel();
+      } else {
+        document.querySelector('#auth-dialog')?.showModal();
+      }
+      const statusEl = document.querySelector('.google-entry-status');
+      if (statusEl) statusEl.textContent = 'Sign in with Google to report an issue.';
+      return;
+    }
     if (!frame.hasAttribute('src')) {
       const params = new URLSearchParams({embed:'explore'});
       const category = new URLSearchParams(location.search).get('category');
