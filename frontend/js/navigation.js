@@ -125,3 +125,34 @@ function initializeNavigation(header) {
     if (!header.contains(event.target)) closeHeaderMenu();
   });
 }
+
+// Close any open modal <dialog> when clicking outside its visible box (on the backdrop)
+let backdropDownDialog = null;
+document.addEventListener('pointerdown', event => {
+  backdropDownDialog = null;
+  if (!(event.target instanceof HTMLDialogElement) || !event.target.open) return;
+  const rect = event.target.getBoundingClientRect();
+  const isOutside =
+    event.clientX < rect.left ||
+    event.clientX > rect.right ||
+    event.clientY < rect.top ||
+    event.clientY > rect.bottom;
+  if (isOutside) {
+    backdropDownDialog = event.target;
+  }
+});
+
+document.addEventListener('click', event => {
+  const dialog = backdropDownDialog;
+  backdropDownDialog = null;
+  if (!dialog || event.target !== dialog || !dialog.open || event.detail === 0) return;
+  const rect = dialog.getBoundingClientRect();
+  const isOutside =
+    event.clientX < rect.left ||
+    event.clientX > rect.right ||
+    event.clientY < rect.top ||
+    event.clientY > rect.bottom;
+  if (isOutside) {
+    dialog.close();
+  }
+});

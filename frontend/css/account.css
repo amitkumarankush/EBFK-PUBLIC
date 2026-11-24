@@ -41,8 +41,12 @@
 }
 
 .auth-dialog .close:hover {
-  color: #fff;
-  transform: scale(1.1);
+  color: #aef653;
+  transform: scale(1.08);
+}
+.auth-dialog .close:focus-visible {
+  outline: 2px solid #aef653;
+  outline-offset: 2px;
 }
 
 /* ==========================================================================

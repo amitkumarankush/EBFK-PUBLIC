@@ -271,9 +271,29 @@ dialog p { line-height: 1.4; }
 }
 #report-popup > header { position: relative; padding: .8rem 3.15rem .7rem 1rem; border-bottom: 1px solid #31593a; }
 #report-popup > header h2 { margin: 0; }
-#report-popup > header .close { color: inherit; background: #143b28; }
+#report-popup > header .close { color: #bed2c0; background: transparent; }
 #report-popup > iframe { display: block; width: 100%; height: min(78dvh, 50rem); border: 0; }
-.close { position: absolute; top: .65rem; right: .8rem; border: 0; background: transparent; color: #112616; font-size: 1.75rem; }
+.close {
+  position: absolute;
+  top: .75rem;
+  right: .95rem;
+  border: 0;
+  background: transparent;
+  color: #bed2c0;
+  font-size: 1.75rem;
+  line-height: 1;
+  padding: .2rem .4rem;
+  border-radius: .35rem;
+  cursor: pointer;
+  transition: color .2s, transform .15s;
+}
+.close:hover { color: #aef653; transform: scale(1.08); }
+.close:focus-visible { outline: 2px solid #aef653; outline-offset: 2px; }
+:is(.resolve-title-row, .edit-profile-header, .dispute-header, .global-dispute-header) .close {
+  position: static;
+  flex: none;
+  margin-left: auto;
+}
 form label { display: grid; gap: .3rem; margin: .75rem 0; font-weight: 700; }
 form input, form select, form textarea { width: 100%; min-width: 0; border: 1px solid var(--line-light); border-radius: var(--radius-control); padding: .55rem; color: var(--text-light-surface); background: #fff; }
 .form-status:empty { display: none; }

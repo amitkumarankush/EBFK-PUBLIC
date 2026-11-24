@@ -406,7 +406,8 @@ body.leaderboard-active {
 .rank-dialog-actions a { text-decoration: none; }
 #rank-map-dialog { width: min(94vw, 44rem); color-scheme: dark; color: #f1ffe9; background: #092419; border-color: #428253; }
 #rank-map-dialog h2 { margin-bottom: .65rem; overflow-wrap: anywhere; }
-#rank-map-dialog .close { color: inherit; background: #163a24; }
+#rank-map-dialog .close { color: #bed2c0; background: transparent; border: 0; }
+#rank-map-dialog .close:hover { color: #aef653; }
 #rank-map iframe { display: block; width: 100%; height: min(55dvh, 24rem); border: 1px solid #3a683b; border-radius: .55rem; margin-bottom: .5rem; }
 #rank-map a { color: #c6ff71; }
 .rank-photo-slider + .rank-gallery { margin-top: .75rem; }
