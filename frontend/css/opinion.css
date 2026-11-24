@@ -1175,6 +1175,7 @@
 
 .comment-input-row input:focus {
   border-color: #aef653;
+  outline: none;
 }
 
 .comment-submit-btn {
@@ -1262,6 +1263,12 @@
   background: #061910;
   color: #f1ffe9;
   font-size: .85rem;
+  outline: none;
+}
+
+.reply-form input:focus {
+  border-color: #aef653;
+  outline: none;
 }
 
 .reply-form button {

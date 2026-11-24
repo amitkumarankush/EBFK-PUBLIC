@@ -85,7 +85,7 @@
   text-align: center;
   cursor: pointer;
 }
-.report-choices label:has(:focus-visible), #report-page :focus-visible { outline: 2px solid #bdff42; outline-offset: 2px; }
+.report-choices label:has(:focus-visible), #report-page :focus-visible:not(input, textarea, select) { outline: 2px solid #bdff42; outline-offset: 2px; }
 .categories-choices label { font-size: .86em; min-height: 6.2em; overflow-wrap: anywhere; }
 .categories-choices label strong { margin-top: .32em; font-weight: 600; }
 .categories-choices small { font-size: .88em; }
