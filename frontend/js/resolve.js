@@ -2,13 +2,11 @@
   const feedContainer = document.querySelector('#resolved-feed-list');
   const cityFilter = document.querySelector('#resolve-filter-city');
   const timeframeFilter = document.querySelector('#resolve-filter-timeframe');
-  const categoryFilter = document.querySelector('#resolve-filter-category');
   const countBadge = document.querySelector('#resolved-count-badge');
   const statusMessage = document.querySelector('#resolved-feed-status');
 
-  let currentCity = '';
-  let currentTimeframe = 'this-month';
-  let currentCategory = 'all';
+  let currentCity = 'all';
+  let currentTimeframe = 'all-time';
   let resolvedReports = [];
 
   // Default mock resolved items if database has no resolved reports yet
@@ -214,6 +212,31 @@
     dialog.showModal();
   }
 
+  function getUserProfileCity() {
+    try {
+      const acct = typeof window.getCommunityAccount === 'function' ? window.getCommunityAccount() : null;
+      if (acct?.city?.trim()) return acct.city.trim();
+
+      const sessionEmail = localStorage.getItem('ebfk-public:signed-in-email');
+      if (sessionEmail) {
+        const saved = JSON.parse(localStorage.getItem('ebfk-public:account:' + sessionEmail) || 'null');
+        if (saved?.city?.trim()) return saved.city.trim();
+      }
+
+      const preview = JSON.parse(localStorage.getItem('ebfk-public:preview-profile') || 'null');
+      if (preview?.city?.trim()) return preview.city.trim();
+    } catch {}
+    return null;
+  }
+
+  function syncMyCityOption() {
+    const userCity = getUserProfileCity();
+    const myCityOpt = cityFilter?.querySelector('option[value="my-city"]');
+    if (userCity && myCityOpt) {
+      myCityOpt.textContent = `My City (${userCity})`;
+    }
+  }
+
   async function loadResolvedFeed() {
     if (statusMessage) statusMessage.textContent = 'Loading resolved issues…';
     feedContainer.innerHTML = '';
@@ -221,8 +244,7 @@
     try {
       const params = new URLSearchParams();
       if (currentCity && currentCity !== 'all') params.set('city', currentCity);
-      if (currentTimeframe) params.set('timeframe', currentTimeframe);
-      if (currentCategory && currentCategory !== 'all') params.set('category', currentCategory);
+      if (currentTimeframe && currentTimeframe !== 'all-time') params.set('timeframe', currentTimeframe);
 
       const res = await fetch('/api/resolved-feed?' + params.toString());
       if (res.ok) {
@@ -240,7 +262,6 @@
     if (displayList.length === 0) {
       displayList = fallbackResolvedReports.filter(rep => {
         if (currentCity && currentCity !== 'all' && rep.city.toLowerCase() !== currentCity.toLowerCase()) return false;
-        if (currentCategory && currentCategory !== 'all' && !rep.category.toLowerCase().includes(currentCategory.toLowerCase())) return false;
         return true;
       });
     }
@@ -255,7 +276,7 @@
         <div class="resolved-empty-state">
           <i data-icon="check-circle"></i>
           <h3>No Resolved Issues Found</h3>
-          <p>No civic issues match your selected city, category, or timeframe filters yet.</p>
+          <p>No civic issues match your selected filters yet.</p>
         </div>
       `;
       if (window.renderIcons) window.renderIcons(feedContainer);
@@ -271,7 +292,23 @@
   // Filter Event Listeners
   if (cityFilter) {
     cityFilter.addEventListener('change', () => {
-      currentCity = cityFilter.value;
+      const val = cityFilter.value;
+      if (val === 'my-city') {
+        const userCity = getUserProfileCity();
+        if (userCity) {
+          currentCity = userCity;
+        } else {
+          if (typeof window.ensureReadyToPost === 'function') {
+            window.ensureReadyToPost('view resolutions for your city');
+          } else {
+            document.querySelector('#auth-dialog')?.showModal();
+          }
+          cityFilter.value = 'all';
+          currentCity = 'all';
+        }
+      } else {
+        currentCity = val;
+      }
       loadResolvedFeed();
     });
   }
@@ -283,32 +320,14 @@
     });
   }
 
-  if (categoryFilter) {
-    categoryFilter.addEventListener('change', () => {
-      currentCategory = categoryFilter.value;
-      loadResolvedFeed();
-    });
-  }
-
   // Listen for resolution events from other tabs/pages
   window.addEventListener('ebfk-report-resolved', () => {
     loadResolvedFeed();
   });
 
-  // Check user profile city to prefill "My City"
-  try {
-    const sessionEmail = localStorage.getItem('ebfk-public:signed-in-email');
-    if (sessionEmail) {
-      const saved = JSON.parse(localStorage.getItem('ebfk-public:account:' + sessionEmail) || 'null');
-      if (saved?.city && cityFilter) {
-        const myCityOption = cityFilter.querySelector('option[data-my-city]');
-        if (myCityOption) {
-          myCityOption.value = saved.city;
-          myCityOption.textContent = `📍 My City (${saved.city})`;
-        }
-      }
-    }
-  } catch {}
+  // Check user profile city on load and sync
+  syncMyCityOption();
+  window.addEventListener('storage', syncMyCityOption);
 
   loadResolvedFeed();
 })();

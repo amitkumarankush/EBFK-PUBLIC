@@ -55,18 +55,27 @@
   // Edit Profile / Location button
   if (editLocationBtn) {
     editLocationBtn.addEventListener('click', () => {
-      const profileDialog = document.querySelector('#profile-dialog');
-      if (profileDialog) {
-        profileDialog.showModal();
-      } else {
-        const newCity = prompt('Enter your City:', activeUserData?.city || 'Patna');
-        if (newCity) {
-          const newState = prompt('Enter your State:', activeUserData?.state || 'Bihar');
-          if (newState) {
-            updateUserLocation(newCity, newState);
-          }
+      const newCity = prompt('Enter your City:', activeUserData?.city || 'Patna');
+      if (newCity) {
+        const newState = prompt('Enter your State:', activeUserData?.state || 'Bihar');
+        if (newState) {
+          updateUserLocation(newCity, newState);
         }
       }
+    });
+  }
+
+  const signOutBtn = document.querySelector('#profile-sign-out-btn');
+  if (signOutBtn) {
+    signOutBtn.addEventListener('click', async () => {
+      try {
+        await fetch('/api/community/account/logout', { method: 'POST' });
+      } catch {}
+      try {
+        localStorage.removeItem('ebfk-public:signed-in-email');
+        sessionStorage.removeItem('ebfk-public:signed-in-email');
+      } catch {}
+      location.href = 'index.html';
     });
   }
 
@@ -109,7 +118,6 @@
           <i data-icon="layers"></i>
           <h3>No Active Reports</h3>
           <p>You have not submitted any open civic issues yet.</p>
-          <a href="report.html" class="pill bright"><i data-icon="plus"></i> Report a Problem</a>
         </div>
       `;
       if (window.renderIcons) window.renderIcons(paneReportsList);

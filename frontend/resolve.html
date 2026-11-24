@@ -8,6 +8,7 @@
   <link rel="icon" type="image/png" href="assets/images/favicon.png">
   <link rel="stylesheet" href="css/styles.css">
   <link rel="stylesheet" href="css/account.css">
+  <link rel="stylesheet" href="css/explore.css">
   <link rel="stylesheet" href="css/resolve.css">
   <script src="js/navigation.js" defer></script>
   <script src="js/account.js" defer></script>
@@ -47,66 +48,51 @@
 
   <!-- Main Resolved Issues Feed -->
   <main class="resolve-page" aria-labelledby="resolve-page-title">
-    <header class="resolve-intro">
-      <div class="resolve-header-row">
-        <div>
-          <h1 id="resolve-page-title"><i data-icon="check-circle"></i> Resolved Issues</h1>
-          <p>Browse verified community problems successfully repaired and resolved by authorities and citizens.</p>
-        </div>
-        <div>
-          <span class="resolve-stats-badge" id="resolved-count-badge">Loading…</span>
-        </div>
+    <header class="explore-intro">
+      <div>
+        <h1 id="resolve-page-title"><i data-icon="check-circle"></i> Resolved Issues</h1>
+        <p>Browse verified community problems successfully repaired and resolved by authorities and citizens.</p>
       </div>
     </header>
 
-    <!-- Top Filter Bar (Exact Screenshot Reproduction) -->
-    <section class="resolve-filter-bar" aria-label="Filter resolved issues">
-      <!-- Pill 1: Location Filter -->
-      <div class="resolve-filter-pill">
-        <select id="resolve-filter-city" aria-label="Filter by City">
-          <option value="Patna" data-my-city selected>📍 My City (Patna)</option>
-          <option value="all">📍 All Cities</option>
-          <option value="Patna">📍 Patna</option>
-          <option value="Gaya">📍 Gaya</option>
-          <option value="Muzaffarpur">📍 Muzaffarpur</option>
-          <option value="Delhi">📍 Delhi</option>
-          <option value="Mumbai">📍 Mumbai</option>
-          <option value="Bengaluru">📍 Bengaluru</option>
-        </select>
-        <span class="pill-caret">&#9662;</span>
+    <section aria-labelledby="resolve-feed-heading-title">
+      <div class="explore-feed-heading">
+        <div>
+          <h2 id="resolve-feed-heading-title">Verified Resolutions</h2>
+          <span id="resolved-count-badge">Loading…</span>
+        </div>
+        <div class="explore-location-filters" role="group" aria-label="Filter resolved reports">
+          <div class="explore-filter-pill">
+            <label for="resolve-filter-city">City:</label>
+            <select id="resolve-filter-city" aria-label="Filter by city" data-dropdown-prefix="City:">
+              <option value="all" selected>All cities</option>
+              <option value="my-city">My City</option>
+              <option value="Patna">Patna</option>
+              <option value="Gaya">Gaya</option>
+              <option value="Muzaffarpur">Muzaffarpur</option>
+              <option value="Delhi">Delhi</option>
+              <option value="Mumbai">Mumbai</option>
+              <option value="Bengaluru">Bengaluru</option>
+            </select>
+          </div>
+          <div class="explore-filter-pill">
+            <label for="resolve-filter-timeframe">Time:</label>
+            <select id="resolve-filter-timeframe" aria-label="Filter by timeframe" data-dropdown-prefix="Time:">
+              <option value="all-time" selected>All Time</option>
+              <option value="this-month">This Month</option>
+              <option value="this-week">This Week</option>
+            </select>
+          </div>
+        </div>
       </div>
 
-      <!-- Pill 2: Timeframe Filter -->
-      <div class="resolve-filter-pill">
-        <select id="resolve-filter-timeframe" aria-label="Filter by Timeframe">
-          <option value="this-month" selected>📅 This Month</option>
-          <option value="this-week">📅 This Week</option>
-          <option value="all-time">📅 All Time</option>
-        </select>
-        <span class="pill-caret">&#9662;</span>
+      <!-- Feed Status -->
+      <p id="resolved-feed-status" class="form-status" role="status"></p>
+
+      <!-- Resolved Cards Feed List -->
+      <div class="resolved-feed" id="resolved-feed-list" aria-live="polite">
+        <!-- Injected via resolve.js -->
       </div>
-
-      <!-- Pill 3: Category Filter -->
-      <div class="resolve-filter-pill">
-        <select id="resolve-filter-category" aria-label="Filter by Category">
-          <option value="all" selected>⊞ All Categories</option>
-          <option value="Roads">⊞ Roads &amp; Footpaths</option>
-          <option value="Sanitation">⊞ Sanitation &amp; Garbage</option>
-          <option value="Streetlights">⊞ Streetlights &amp; Electricity</option>
-          <option value="Water">⊞ Water &amp; Drainage</option>
-          <option value="Traffic">⊞ Traffic &amp; Safety</option>
-          <option value="Parks">⊞ Parks &amp; Environment</option>
-        </select>
-        <span class="pill-caret">&#9662;</span>
-      </div>
-    </section>
-
-    <!-- Feed Status -->
-    <p id="resolved-feed-status" class="form-status" role="status"></p>
-
-    <!-- Resolved Cards Feed List -->
-    <section class="resolved-feed" id="resolved-feed-list" aria-live="polite">
-      <!-- Injected via resolve.js -->
     </section>
   </main>
 </body>

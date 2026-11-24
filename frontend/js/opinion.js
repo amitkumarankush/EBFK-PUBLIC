@@ -1513,6 +1513,12 @@
       // 1. Support Action
       const supportBtn = event.target.closest('[data-action="support"]');
       if (supportBtn) {
+        if (typeof window.ensureReadyToPost === 'function') {
+          if (!window.ensureReadyToPost('support this idea')) return;
+        } else if (!window.isSignedIn || !window.isSignedIn()) {
+          document.querySelector('#auth-dialog')?.showModal();
+          return;
+        }
         const id = supportBtn.dataset.id;
         const res = service.toggleSupport(id);
         supportBtn.setAttribute('aria-pressed', String(res.supported));
@@ -1583,6 +1589,12 @@
       // 3. Save / Bookmark Action
       const saveBtn = event.target.closest('[data-action="save"]');
       if (saveBtn) {
+        if (typeof window.ensureReadyToPost === 'function') {
+          if (!window.ensureReadyToPost('bookmark this opinion')) return;
+        } else if (!window.isSignedIn || !window.isSignedIn()) {
+          document.querySelector('#auth-dialog')?.showModal();
+          return;
+        }
         const id = saveBtn.dataset.id;
         const saved = service.toggleSave(id);
         saveBtn.setAttribute('aria-pressed', String(saved));
@@ -1632,6 +1644,12 @@
       // 6. Reply toggle on comment
       const replyBtn = event.target.closest('[data-reply-to]');
       if (replyBtn) {
+        if (typeof window.ensureReadyToPost === 'function') {
+          if (!window.ensureReadyToPost('reply to this comment')) return;
+        } else if (!window.isSignedIn || !window.isSignedIn()) {
+          document.querySelector('#auth-dialog')?.showModal();
+          return;
+        }
         const commentId = replyBtn.dataset.replyTo;
         const commentItem = replyBtn.closest('.comment-item') || document.getElementById(commentId);
         const form = replyBtn.parentElement?.querySelector('.reply-form') || commentItem?.querySelector('.reply-form');
@@ -1673,6 +1691,12 @@
       const commentForm = event.target.closest('.comment-input-row');
       if (commentForm) {
         event.preventDefault();
+        if (typeof window.ensureReadyToPost === 'function') {
+          if (!window.ensureReadyToPost('comment on this opinion')) return;
+        } else if (!window.isSignedIn || !window.isSignedIn()) {
+          document.querySelector('#auth-dialog')?.showModal();
+          return;
+        }
         const opinionId = commentForm.dataset.opinionId;
         const input = commentForm.querySelector('input');
         const text = input ? input.value.trim() : '';
@@ -1755,6 +1779,12 @@
       const replyForm = event.target.closest('.reply-form');
       if (replyForm) {
         event.preventDefault();
+        if (typeof window.ensureReadyToPost === 'function') {
+          if (!window.ensureReadyToPost('reply to this comment')) return;
+        } else if (!window.isSignedIn || !window.isSignedIn()) {
+          document.querySelector('#auth-dialog')?.showModal();
+          return;
+        }
         const parentCommentId = replyForm.dataset.parentComment;
         const card = replyForm.closest('.opinion-card');
         const opinionId = card ? card.id : null;

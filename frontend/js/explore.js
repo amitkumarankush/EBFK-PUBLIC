@@ -339,11 +339,22 @@ if (sharedReportsEnabled) {
     }
     showLikes(record);
     like.addEventListener('click', async () => {
+      if (typeof window.ensureReadyToPost === 'function') {
+        if (!window.ensureReadyToPost('like this report')) return;
+      } else if (!window.isSignedIn || !window.isSignedIn()) {
+        document.querySelector('#auth-dialog')?.showModal();
+        return;
+      }
       like.disabled = true;
       try {
         const response = await fetch('/api/reports/' + record.id + '/like', {
           method: 'POST', headers: { 'X-EBFK-Action': 'like' }
         });
+        if (response.status === 401) {
+          if (typeof window.ensureReadyToPost === 'function') window.ensureReadyToPost('like this report');
+          else document.querySelector('#auth-dialog')?.showModal();
+          return;
+        }
         if (!response.ok) throw new Error('Like unavailable');
         showLikes(await response.json());
       } catch {
@@ -363,6 +374,12 @@ if (sharedReportsEnabled) {
     };
     if (record.confirmed) markConfirmed();
     confirmReport.addEventListener('click', async () => {
+      if (typeof window.ensureReadyToPost === 'function') {
+        if (!window.ensureReadyToPost('confirm this report')) return;
+      } else if (!window.isSignedIn || !window.isSignedIn()) {
+        document.querySelector('#auth-dialog')?.showModal();
+        return;
+      }
       confirmReport.disabled = true;
       try {
         const result = await requestCommunity('confirmations',{reportId:record.id});

@@ -201,8 +201,8 @@ function renderGoogleEntry() {
 }
 
 function showAccountPanel() {
-  if (communityAccount) {
-    profileDialog?.showModal();
+  if (communityAccount || isSignedIn()) {
+    location.href = 'profile.html';
     return;
   }
   authDialog?.showModal();
@@ -233,18 +233,7 @@ function ensureReadyToPost(action = 'continue') {
     return false;
   }
   if (!isProfileComplete()) {
-    profileDialog?.showModal();
-    const status = profileLocation?.querySelector('[role="status"]');
-    if (status) {
-      status.textContent = 'Please enter and save your City and State before uploading.';
-      status.style.color = '#ff6b6b';
-    }
-    const cityInput = profileLocation?.elements?.city;
-    if (cityInput && !cityInput.value.trim()) {
-      cityInput.focus();
-    } else {
-      profileLocation?.elements?.state?.focus();
-    }
+    location.href = 'profile.html';
     return false;
   }
   return true;
@@ -358,8 +347,7 @@ function updateProfile(email, account, { initialSync = false, newSignIn = false 
 // Profile dialog button click
 if (profileButton) {
   profileButton.addEventListener('click', () => {
-    if (photoStatus) photoStatus.textContent = '';
-    profileDialog.showModal();
+    location.href = 'profile.html';
   });
 }
 

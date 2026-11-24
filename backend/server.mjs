@@ -198,16 +198,13 @@ export async function handleRequest(req,res) {
     const likeRoute = path.match(/^\/api\/reports\/(\d+)\/like$/);
     if (req.method === 'POST' && likeRoute) {
       if (req.headers['x-ebfk-action'] !== 'like') return json(res,403,{error:'Invalid action.'});
+      const {db} = await communityStore();
+      const account = await accountForRequest(req, db);
+      if (!account) return json(res, 401, {error: 'Sign in to like this report.'});
       const id = Number(likeRoute[1]);
       const store = await getReportStore();
-      const existingVisitor = reportVisitor(req);
-      const visitor = existingVisitor || randomUUID();
-      const report = await store.toggleLike(id,visitor);
+      const report = await store.toggleLike(id, String(account._id));
       if (!report) return json(res,404,{error:'Report unavailable.'});
-      if (!existingVisitor) {
-        const secure = req.socket.encrypted || process.env.COMMUNITY_SECURE_COOKIE==='1' ? '; Secure' : '';
-        res.setHeader('Set-Cookie','ebfk_visitor='+visitor+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000'+secure);
-      }
       notifyReportChange();
       return json(res,200,report);
     }
