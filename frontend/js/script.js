@@ -61,6 +61,18 @@ async function loadSharedReports() {
   return response.json();
 }
 
+async function loadSharedResolvedReports() {
+  let response = await fetch('/api/ranking/resolved', {credentials:'include'});
+  if (response.status === 404 || response.status === 405) {
+    response = await fetch('/api/resolved-feed', {credentials:'include'});
+    if (!response.ok) return [];
+    const data = await response.json();
+    return Array.isArray(data.items) ? data.items : [];
+  }
+  if (!response.ok) return [];
+  return response.json();
+}
+
 function subscribeToReports(refresh, interval = 45000) {
   if (!sharedReportsEnabled) return;
   if (!location.hostname.endsWith('.vercel.app')) {

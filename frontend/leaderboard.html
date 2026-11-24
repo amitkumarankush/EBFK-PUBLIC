@@ -7,14 +7,15 @@
   <title>Critical Problems Leaderboard | EBFK-PUBLIC</title>
   <link rel="icon" href="assets/images/favicon.png">
   <link rel="preload" href="/api/ranking/reports" as="fetch" crossorigin="use-credentials">
+  <link rel="preload" href="/api/ranking/resolved" as="fetch" crossorigin="use-credentials">
   <link rel="stylesheet" href="css/styles.css">
   <link rel="stylesheet" href="css/account.css">
   <link rel="stylesheet" href="css/leaderboard.css">
-  <script src="js/leaderboard.js" defer></script>
   <script src="js/navigation.js" defer></script>
   <script src="js/account.js" defer></script>
   <script src="js/dropdown.js" defer></script>
   <script src="js/script.js" defer></script>
+  <script src="js/leaderboard.js" defer></script>
 </head>
 <body class="leaderboard-active">
   <header class="site-header" id="home">
@@ -65,22 +66,36 @@
           <button type="button" data-rank-area="state" aria-pressed="false" disabled><i data-icon="region"></i><span><strong>My State</strong><small hidden></small></span></button>
           <button type="button" data-rank-area="india" aria-pressed="true"><i data-icon="india"></i><span><strong>All Reports</strong></span></button>
         </div>
-        <div class="rank-category-pill">
-          <label for="rank-category">Category:</label>
-          <select id="rank-category" aria-label="Category" data-dropdown-prefix="Category:">
-            <option value="">All Developments</option>
-            <option>Roads</option>
-            <option>Waste</option>
-            <option>Water</option>
-            <option>Waterlogging</option>
-            <option>Sewer / Drainage</option>
-            <option>Streetlights</option>
-            <option>Air pollution</option>
-            <option>Water pollution</option>
-            <option>Noise pollution</option>
-            <option>Environment</option>
-            <option>Other</option>
-          </select>
+        <div class="rank-filter-group">
+          <div class="rank-category-pill">
+            <label for="rank-state-filter">State:</label>
+            <select id="rank-state-filter" aria-label="Filter by state" data-dropdown-prefix="State:">
+              <option value="">All states</option>
+            </select>
+          </div>
+          <div class="rank-category-pill">
+            <label for="rank-city-filter">City:</label>
+            <select id="rank-city-filter" aria-label="Filter by city" data-dropdown-prefix="City:">
+              <option value="">All cities</option>
+            </select>
+          </div>
+          <div class="rank-category-pill">
+            <label for="rank-category">Category:</label>
+            <select id="rank-category" aria-label="Category" data-dropdown-prefix="Category:">
+              <option value="">All Developments</option>
+              <option>Roads</option>
+              <option>Waste</option>
+              <option>Water</option>
+              <option>Waterlogging</option>
+              <option>Sewer / Drainage</option>
+              <option>Streetlights</option>
+              <option>Air pollution</option>
+              <option>Water pollution</option>
+              <option>Noise pollution</option>
+              <option>Environment</option>
+              <option>Other</option>
+            </select>
+          </div>
         </div>
       </div>
       <section class="rank-panel rank-regions" id="rank-regions" hidden>
@@ -88,29 +103,52 @@
         <ol id="rank-region-list"></ol>
       </section>
       <div class="rank-layout">
-        <section class="rank-panel">
-          <h2><i data-icon="rank"></i> Top 100 problems by risk</h2>
+        <section class="rank-panel" aria-labelledby="rank-open-heading">
+          <div class="rank-panel-head">
+            <h2 id="rank-open-heading"><i data-icon="rank"></i> Top 100 problems by risk</h2>
+            <span class="rank-panel-count" id="rank-open-count">0</span>
+          </div>
           <div class="rank-columns" aria-hidden="true"><span>#</span><span>Problem / Location</span><span>Risk</span><span></span></div>
-          <div id="ranking" class="rank-results" role="region" aria-label="Ranked reports" tabindex="0"></div>
+          <div id="ranking" class="rank-results" role="region" aria-label="Ranked open reports" tabindex="0"></div>
         </section>
-        <div class="rank-side">
-          <section class="rank-panel" id="rank-details" aria-labelledby="rank-details-heading">
-            <div id="rank-reporter"></div>
-            <button type="button" id="rank-details-location" class="rank-map-place" aria-haspopup="dialog" hidden></button>
-            <h2 id="rank-details-heading" tabindex="-1">Problem details</h2>
-            <p id="rank-details-empty">Select a problem to see its location and uploaded media.</p>
-            <div id="rank-details-content" hidden>
-              <p id="rank-details-description"></p>
-              <p id="rank-details-assessment" hidden></p>
-              <h3>Uploaded photos and videos</h3>
-              <div id="rank-evidence"></div>
-            </div>
-          </section>
-        </div>
+        <section class="rank-panel rank-resolved-panel" aria-labelledby="rank-resolved-heading">
+          <div class="rank-panel-head">
+            <h2 id="rank-resolved-heading"><i data-icon="check-circle"></i> Top 100 resolved by risk</h2>
+            <span class="rank-panel-count" id="rank-resolved-count">0</span>
+          </div>
+          <div class="rank-columns" aria-hidden="true"><span>#</span><span>Problem / Location</span><span>Risk</span><span></span></div>
+          <div id="ranking-resolved" class="rank-results" role="region" aria-label="Ranked resolved reports" tabindex="0"></div>
+        </section>
       </div>
     </div>
   </main>
   <button type="button" id="rank-refresh" aria-label="Refresh leaderboard" title="Refresh leaderboard"><i data-icon="refresh"></i></button>
+
+  <!-- Theme-Matching Problem Details Popup Modal -->
+  <dialog id="rank-details-dialog" aria-labelledby="rank-details-heading">
+    <button class="close" type="button" data-close aria-label="Close problem details">×</button>
+    <div class="rank-dialog-top">
+      <div id="rank-reporter"></div>
+      <div class="rank-dialog-badges">
+        <span class="rank-risk" id="rank-details-risk" hidden></span>
+        <span class="rank-dialog-status" id="rank-details-status" hidden></span>
+      </div>
+    </div>
+    <button type="button" id="rank-details-location" class="rank-map-place" aria-haspopup="dialog" hidden></button>
+    <h2 id="rank-details-heading" tabindex="-1">Problem details</h2>
+    <div id="rank-details-content" hidden>
+      <p id="rank-details-description"></p>
+      <p id="rank-details-assessment" hidden></p>
+      <div id="rank-details-resolution" class="rank-resolution-box" hidden></div>
+      <h3 id="rank-evidence-heading">Uploaded photos and videos</h3>
+      <div id="rank-evidence"></div>
+    </div>
+    <div class="rank-dialog-actions">
+      <a class="pill bright" id="rank-details-feed-link" hidden>View in Feed →</a>
+      <button type="button" class="pill outline" data-close>Close</button>
+    </div>
+  </dialog>
+
   <dialog id="rank-map-dialog" aria-labelledby="rank-map-title">
     <button class="close" type="button" data-close aria-label="Close map">×</button>
     <h2 id="rank-map-title"></h2>

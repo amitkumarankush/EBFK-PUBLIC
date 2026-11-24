@@ -63,11 +63,17 @@ body.leaderboard-active {
 .rank-areas button[aria-pressed="false"] i { color: #adff33; }
 .rank-areas strong, .rank-areas small { display: block; }
 .rank-areas small { font-size: .85rem; }
+.rank-filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .65rem;
+  margin-inline-start: auto;
+}
 .rank-category-pill {
   display: inline-flex;
   align-items: center;
   gap: .3rem;
-  margin-inline-start: auto;
   padding: .3rem .65rem;
   border: 1px solid #49932d;
   border-radius: 999px;
@@ -103,9 +109,29 @@ body.leaderboard-active {
 }
 .rank-summary div { font-size: .86rem; }
 .rank-summary strong { display: block; font-size: 1.6rem; color: #aef653; }
-.rank-layout { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; }
+.rank-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
 .rank-side { grid-template-columns: minmax(0, 1fr); }
+.rank-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .65rem;
+  margin-bottom: .7rem;
+}
+.rank-panel-head h2 { margin: 0; }
+.rank-panel-count {
+  padding: .18rem .6rem;
+  border-radius: 999px;
+  border: 1px solid #49932d;
+  background: #082619;
+  color: #c6ff71;
+  font-size: .82rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.rank-resolved-panel h2 i { color: #4ade80; }
 .rank-panel h2 { margin: 0 0 .7rem; color: #c6ff71; font-size: 1.15rem; }
+.rank-panel-head h2 { margin: 0; }
 .rank-panel h2 i { margin-right: .2rem; }
 .rank-topics { margin-top: .8rem; }
 .rank-topics h2 { color: #f1ffe9; }
@@ -155,8 +181,8 @@ body.leaderboard-active {
 .rank-columns span:first-child { text-align: center; }
 .rank-results { max-height: 62dvh; overflow: auto; scrollbar-width: none; }
 .rank-results::-webkit-scrollbar { display: none; }
-#ranking ol { display: grid; list-style: none; margin: 0; padding: 0; gap: .35rem; }
-#ranking li { padding: 0; background: transparent; }
+#ranking ol, #ranking-resolved ol { display: grid; list-style: none; margin: 0; padding: 0; gap: .35rem; }
+#ranking li, #ranking-resolved li { padding: 0; background: transparent; }
 .rank-results button {
   align-items: center;
   text-align: left;
@@ -243,7 +269,135 @@ body.leaderboard-active {
   border: 1px solid #3a683b;
   border-radius: .55rem;
 }
-.rank-map-place { margin: 0 0 .65rem; font-weight: 700; }
+.rank-map-place { margin: 0 0 .65rem; font-weight: 700; display: inline-flex; align-items: center; gap: .35rem; cursor: pointer; }
+#rank-details-dialog {
+  width: min(94vw, 44rem);
+  max-height: 88dvh;
+  overflow-y: auto;
+  padding: clamp(1.1rem, 2.5vw, 1.65rem);
+  color-scheme: dark;
+  color: #f1ffe9;
+  background: radial-gradient(ellipse at top left, #0e321e, #05160c 80%), #05160c;
+  border: 1px solid #49932d;
+  border-radius: 1.15rem;
+  box-shadow: 0 0 28px rgba(73, 147, 45, 0.28), 0 18px 50px rgba(0, 0, 0, 0.72);
+}
+#rank-details-dialog::backdrop {
+  background: rgba(1, 10, 5, 0.78);
+  backdrop-filter: blur(6px);
+}
+#rank-details-dialog .close {
+  color: #f1ffe9;
+  background: #163a24;
+  border: 1px solid #3c7849;
+}
+#rank-details-dialog .close:hover {
+  color: #aef653;
+  border-color: #aef653;
+}
+.rank-dialog-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .65rem;
+  padding-right: 2.6rem;
+  margin-bottom: .75rem;
+}
+.rank-dialog-top #rank-reporter .rank-reporter { margin: 0; }
+.rank-dialog-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+}
+.rank-dialog-status {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  border-radius: 999px;
+  padding: .2rem .6rem;
+  font-size: .8rem;
+  font-weight: 700;
+  border: 1px solid #49932d;
+  background: #0d2f1d;
+  color: #c6ff71;
+}
+.rank-dialog-status.is-resolved {
+  border-color: #22c55e;
+  background: rgba(34, 197, 94, 0.16);
+  color: #86efac;
+}
+#rank-details-heading {
+  margin: 0 0 .65rem;
+  color: #c6ff71;
+  font-size: clamp(1.2rem, 2.4vw, 1.55rem);
+  line-height: 1.25;
+}
+.rank-resolution-box {
+  margin: .85rem 0 1rem;
+  padding: .9rem 1rem;
+  border: 1px solid #22c55e;
+  border-radius: .85rem;
+  background: rgba(16, 56, 28, 0.45);
+}
+.rank-resolution-box h3 {
+  margin: 0 0 .45rem !important;
+  color: #86efac !important;
+  font-size: .95rem !important;
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+}
+.rank-resolution-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem 1rem;
+  margin-bottom: .65rem;
+  font-size: .86rem;
+  color: #d1e7d4;
+}
+.rank-resolution-duo {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: .65rem;
+}
+.rank-resolution-shot {
+  position: relative;
+  border-radius: .65rem;
+  overflow: hidden;
+  border: 1px solid #2e6b3f;
+  background: #03140b;
+  aspect-ratio: 4 / 3;
+}
+.rank-resolution-shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.rank-resolution-shot span {
+  position: absolute;
+  bottom: .45rem;
+  left: .45rem;
+  font-size: .7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  padding: .18rem .55rem;
+  border-radius: 999px;
+}
+.rank-resolution-shot .tag-before { background: #ef4444; color: #fff; }
+.rank-resolution-shot .tag-after { background: #84cc16; color: #0c2b12; }
+.rank-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .6rem;
+  margin-top: 1.15rem;
+  padding-top: .85rem;
+  border-top: 1px solid #285436;
+}
+.rank-dialog-actions a { text-decoration: none; }
 #rank-map-dialog { width: min(94vw, 44rem); color-scheme: dark; color: #f1ffe9; background: #092419; border-color: #428253; }
 #rank-map-dialog h2 { margin-bottom: .65rem; overflow-wrap: anywhere; }
 #rank-map-dialog .close { color: inherit; background: #163a24; }
@@ -262,6 +416,7 @@ body.leaderboard-active {
 
 @media (max-width: 1100px) {
   .rank-heading { grid-template-columns: 1fr; }
+  .rank-filter-group { margin-inline-start: 0; }
 }
 @media (max-width: 800px) {
   .rank-layout { grid-template-columns: minmax(0, 1fr); }

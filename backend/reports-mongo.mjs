@@ -170,6 +170,13 @@ export function getReportStore() {
         ).sort({createdAt:-1}).toArray();
         return expose(rows,visitor,undefined,true);
       },
+      async resolvedRanking(visitor) {
+        const rows = await reports.find(
+          {...visibleReport,status:'resolved',visibility:{$ne:'private'}},
+          {projection:{'reporter.email':0}}
+        ).sort({riskLevel:-1,'resolvedData.resolvedAt':-1,_id:-1}).toArray();
+        return expose(rows,visitor,undefined,true);
+      },
       async feed(risk,verified,id,visitor,req) {
         const pageSize=3;
         const after=id ? {$or:[

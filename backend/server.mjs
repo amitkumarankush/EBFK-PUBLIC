@@ -388,6 +388,9 @@ export async function handleRequest(req,res) {
     if (path === '/api/ranking/reports') {
       return json(res,200,await (await getReportStore()).activeRanking(reportVisitor(req)));
     }
+    if (path === '/api/ranking/resolved') {
+      return json(res,200,await (await getReportStore()).resolvedRanking(reportVisitor(req)));
+    }
     if (path === '/api/events') {
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','Connection':'keep-alive'});
       res.write(': connected\n\n');
