@@ -243,22 +243,20 @@
       } catch {}
     }
 
-    addSupportId(id) {
+    syncSharedActions(opinions) {
       try {
-        const supports = this.getSupports();
-        if (!supports.includes(id)) {
-          supports.push(id);
-          localStorage.setItem(STORAGE_KEYS.SUPPORTS, JSON.stringify(supports));
-        }
-      } catch {}
-    }
-
-    addSavedId(id) {
-      try {
-        const saved = this.getSaved();
-        if (!saved.includes(id)) {
-          saved.push(id);
-          localStorage.setItem(STORAGE_KEYS.SAVED, JSON.stringify(saved));
+        for (const [key, current, field] of [
+          [STORAGE_KEYS.SUPPORTS, this.getSupports(), 'supported'],
+          [STORAGE_KEYS.SAVED, this.getSaved(), 'saved']
+        ]) {
+          const ids = new Set(current);
+          for (const opinion of opinions) {
+            if (opinion[field] === true) ids.add(opinion.id);
+            else if (opinion[field] === false) ids.delete(opinion.id);
+          }
+          if (ids.size !== current.length || current.some(id => !ids.has(id))) {
+            localStorage.setItem(key, JSON.stringify([...ids]));
+          }
         }
       } catch {}
     }
@@ -448,7 +446,7 @@
           if (c.replies) count += c.replies.length;
         }
       }
-      return count;
+      return Math.max(count, opinion.commentCount ?? 0);
     }
 
     getReported() {
@@ -691,16 +689,6 @@
       }
       if (version !== cityTopicsRequest) return;
 
-      if (currentUserCityBadge) currentUserCityBadge.textContent = `📍 ${city}, ${state}`;
-      if (composerCityIndicator) composerCityIndicator.textContent = `${city} issues`;
-      if (cityDropdownLabel) cityDropdownLabel.textContent = city;
-
-      // Update location filter options dynamically
-      const cityFilterOpt = locationFilter?.querySelector('option[value="city"]');
-      if (cityFilterOpt) cityFilterOpt.textContent = `My City (${city})`;
-      const stateFilterOpt = locationFilter?.querySelector('option[value="state"]');
-      if (stateFilterOpt) stateFilterOpt.textContent = `My State (${state})`;
-
       currentCityIssuesMap.clear();
       for (const iss of issues) {
         currentCityIssuesMap.set(iss.id, iss);
@@ -722,6 +710,19 @@
       // Reset selection preview
       selectedCityIssue = null;
       if (selectedIssuePreview) selectedIssuePreview.hidden = true;
+    }
+
+    function updateOpinionLocationLabels() {
+      const city = getUserCommunityCity();
+      const state = getUserCommunityState();
+      if (currentUserCityBadge) currentUserCityBadge.textContent = `📍 ${city}, ${state}`;
+      if (composerCityIndicator) composerCityIndicator.textContent = `${city} issues`;
+      if (cityDropdownLabel) cityDropdownLabel.textContent = city;
+      const cityOption = locationFilter?.querySelector('option[value="city"]');
+      const stateOption = locationFilter?.querySelector('option[value="state"]');
+      if (cityOption) cityOption.textContent = `My City (${city})`;
+      if (stateOption) stateOption.textContent = `My State (${state})`;
+      if (locationFilter) window.syncCustomDropdown?.(locationFilter);
     }
 
     // Update Stats
@@ -1815,7 +1816,8 @@
     // Listen for Auth Profile Changes
     window.addEventListener('ebfk-account-change', event => {
       const user = getCurrentUser();
-      loadAndRenderCityIssues();
+      updateOpinionLocationLabels();
+      if (composerDialog?.open) loadAndRenderCityIssues();
       if (currentTab === 'my-opinions') renderOpinions();
       updateStats();
       if (user && event.detail?.newSignIn) {
@@ -1841,7 +1843,7 @@
 
     // Initial render and URL state routing
     updateStats();
-    loadAndRenderCityIssues();
+    updateOpinionLocationLabels();
 
     const params = new URLSearchParams(location.search);
     const initialTab = params.get('tab') || location.hash.replace(/^#/, '');
@@ -1870,155 +1872,88 @@
 })();
 
 const sharedOpinionPanel = document.querySelector('#shared-opinions-panel');
-const sharedOpinionList = document.querySelector('#shared-opinions-list');
-const sharedOpinionMore = document.querySelector('#shared-opinions-more');
+const sharedOpinionSentinel = document.querySelector('#shared-opinions-sentinel');
 const sharedOpinionStatus = document.querySelector('#shared-opinions-status');
 const knownSharedOpinions = new Set();
-const sharedCommentRefreshers = new Set();
 let sharedOpinionCursor;
 let sharedOpinionHasOlderPage = false;
 let sharedLoading = false;
-let sharedSse;
+let sharedPaginationObserver;
+let sharedRefreshQueued = false;
 
-const reportEvidenceCache = new Map();
-async function getCachedReport(reportId) {
-  if (!Number.isSafeInteger(reportId) || reportId <= 0) return null;
-  if (reportEvidenceCache.has(reportId)) return reportEvidenceCache.get(reportId);
-  try {
-    const res = await fetch('/api/reports/' + reportId);
-    if (!res.ok) return null;
-    const data = await res.json();
-    reportEvidenceCache.set(reportId, data);
-    return data;
-  } catch {
-    return null;
-  }
-}
-
-async function formatBackendOpinion(raw) {
+function formatBackendOpinion(raw) {
   const id = String(raw._id);
-  const city = raw.city ? raw.city.trim() : '';
-  const state = raw.state ? raw.state.trim() : '';
-  const locParts = [city, state].filter(Boolean).map(s => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase());
-  const location = locParts.length > 0 ? locParts.join(', ') : 'Patna, Bihar';
-
-  const op = {
-    id: id,
-    backendId: id,
-    title: raw.title || 'Civic Opinion',
-    description: raw.description || '',
-    author: raw.author || 'Citizen Voice',
-    authorAvatar: raw.authorAvatar || '',
-    category: raw.category || 'Community Voice',
-    location: location,
-    createdAt: raw.createdAt ? Number(raw.createdAt) : Date.now(),
-    tags: Array.isArray(raw.tags) && raw.tags.length ? raw.tags : ['CommunityIdea', 'CitizenVoice'],
-    image: '',
-    linkedPhotos: [],
-    reportId: raw.reportId,
-    canManage: raw.canManage,
-    supports: 0,
-    comments: []
+  const location = [raw.city,raw.state].filter(Boolean).join(', ');
+  const linkedPhotos = Array.isArray(raw.linkedPhotos)
+    ? raw.linkedPhotos.filter(url => /^\/api\/media\/\d+$/.test(url))
+    : [];
+  return {
+    id, backendId:id,
+    title:raw.title || 'Civic Opinion',
+    description:raw.description || '',
+    author:raw.author || 'Citizen Voice',
+    authorAvatar:raw.authorAvatar || '',
+    category:raw.category || raw.reportCategory || 'Community Voice',
+    location,
+    createdAt:Number(raw.createdAt) || 0,
+    tags:Array.isArray(raw.tags) && raw.tags.length ? raw.tags : ['CommunityIdea', 'CitizenVoice'],
+    image:linkedPhotos[0] || '',
+    linkedPhotos,
+    reportId:raw.reportId,
+    canManage:raw.canManage,
+    supports:raw.supports ?? 0,
+    supported:raw.supported,
+    saved:raw.saved,
+    commentCount:raw.commentCount ?? 0,
+    comments:[]
   };
-
-  if (raw.reportId) {
-    const rep = await getCachedReport(raw.reportId);
-    if (rep) {
-      if (!raw.category && rep.category) op.category = rep.category;
-      if (Array.isArray(rep.evidence)) {
-        const photos = rep.evidence
-          .filter(m => m?.type?.startsWith('image/') && /^\/api\/media\/\d+$/.test(m.url))
-          .map(m => m.url);
-        if (photos.length > 0) {
-          op.image = photos[0];
-          op.linkedPhotos = photos;
-        }
-      }
-    }
-  }
-
-  // Load support count & bookmark status if online
-  if (/^[a-f0-9]{24}$/i.test(id) && /^https?:$/.test(location.protocol) && typeof requestCommunity === 'function') {
-    try {
-      const sup = await requestCommunity('opinions/' + encodeURIComponent(id) + '/support');
-      if (sup && typeof sup.count === 'number') op.supports = sup.count;
-      if (sup && sup.active && window.opinionService) window.opinionService.addSupportId(id);
-    } catch {}
-    try {
-      const bm = await requestCommunity('opinions/' + encodeURIComponent(id) + '/bookmark');
-      if (bm && bm.active && window.opinionService) window.opinionService.addSavedId(id);
-    } catch {}
-    try {
-      const comRes = await requestCommunity('opinions/' + encodeURIComponent(id) + '/comments');
-      if (comRes && Array.isArray(comRes.items)) {
-        op.comments = comRes.items.map(c => ({
-          id: c._id || 'c-' + Math.random(),
-          author: c.author || 'Citizen Contributor',
-          createdAt: c.createdAt || Date.now(),
-          text: c.message || '',
-          replies: []
-        }));
-      }
-    } catch {}
-  }
-
-  return op;
-}
-
-function makeSharedOpinion(opinion) {
-  if (window.createOpinionCardElement) {
-    const op = {
-      id: String(opinion._id),
-      title: opinion.title,
-      description: opinion.description,
-      author: opinion.author || 'Citizen Voice',
-      authorAvatar: '',
-      location: [opinion.city, opinion.state].filter(Boolean).join(', ') || 'Patna, Bihar',
-      createdAt: opinion.createdAt || Date.now(),
-      category: 'Community Voice',
-      tags: ['CommunityIdea'],
-      image: '',
-      linkedPhotos: [],
-      reportId: opinion.reportId,
-      supports: 0,
-      comments: []
-    };
-    return window.createOpinionCardElement(op);
-  }
-  const article = document.createElement('article');
-  article.className = 'opinion-card';
-  return article;
 }
 
 async function refreshSharedOpinions(append = false) {
-  if (sharedLoading || (append && !sharedOpinionCursor)) return;
+  if (sharedLoading) {
+    if (!append) sharedRefreshQueued = true;
+    return;
+  }
+  if (append && !sharedOpinionCursor) return;
   sharedLoading = true;
+  sharedPaginationObserver?.unobserve(sharedOpinionSentinel);
+  let loaded = false;
   try {
     const page = await requestCommunity('opinions' + (append ? '?before=' + encodeURIComponent(sharedOpinionCursor) : ''));
     const items = page.items || [];
-    const formattedList = await Promise.all(items.map(item => formatBackendOpinion(item)));
+    const formattedList = items.map(formatBackendOpinion);
 
     if (window.opinionService) {
+      const existing = window.opinionService.sharedOpinions;
+      const existingById = new Map(existing.map(opinion => [opinion.id,opinion]));
+      for (const opinion of formattedList) opinion.comments = existingById.get(opinion.id)?.comments ?? [];
+      window.opinionService.syncSharedActions(formattedList);
+      let updated;
       if (append) {
-        const existingIds = new Set(window.opinionService.sharedOpinions.map(o => o.id));
+        const existingIds = new Set(existing.map(o => o.id));
         const newOnly = formattedList.filter(o => !existingIds.has(o.id));
-        window.opinionService.sharedOpinions = [...window.opinionService.sharedOpinions, ...newOnly];
+        updated = [...existing, ...newOnly];
       } else {
         const map = new Map();
         formattedList.forEach(o => map.set(o.id, o));
-        (window.opinionService.sharedOpinions || []).forEach(o => {
+        existing.forEach(o => {
           if (!map.has(o.id)) map.set(o.id, o);
         });
-        window.opinionService.sharedOpinions = Array.from(map.values()).sort((a, b) => b.createdAt - a.createdAt);
+        updated = Array.from(map.values()).sort((a, b) => b.createdAt - a.createdAt);
       }
-      if (window.renderOpinions) window.renderOpinions();
-      if (window.updateOpinionStats) window.updateOpinionStats();
+      if (JSON.stringify(existing) !== JSON.stringify(updated)) {
+        window.opinionService.sharedOpinions = updated;
+        window.renderOpinions?.();
+        window.updateOpinionStats?.();
+      }
     }
 
     items.forEach(o => knownSharedOpinions.add(o._id));
     if (append) sharedOpinionHasOlderPage = true;
     if (append || !sharedOpinionHasOlderPage) sharedOpinionCursor = page.next;
-    if (sharedOpinionMore) sharedOpinionMore.hidden = !sharedOpinionCursor;
+    if (sharedOpinionSentinel) sharedOpinionSentinel.hidden = !sharedOpinionCursor;
+    if (sharedOpinionStatus) sharedOpinionStatus.textContent = '';
+    loaded = true;
 
     if (sharedOpinionPanel) {
       sharedOpinionPanel.hidden = true;
@@ -2030,23 +1965,34 @@ async function refreshSharedOpinions(append = false) {
       emptyState.hidden = true;
     }
 
-    if (!sharedSse) {
-      sharedSse = new EventSource('/api/events');
-      sharedSse.addEventListener('reports', () => {
-        refreshSharedOpinions();
-        sharedCommentRefreshers.forEach(refresh => refresh());
-      });
-    }
   } catch (error) {
     if (sharedOpinionStatus) sharedOpinionStatus.textContent = error.message;
   } finally {
     sharedLoading = false;
+    if (sharedRefreshQueued) {
+      sharedRefreshQueued = false;
+      refreshSharedOpinions();
+    } else if (loaded && sharedOpinionCursor) {
+      sharedPaginationObserver?.observe(sharedOpinionSentinel);
+    }
   }
 }
 
 if (sharedOpinionPanel && /^https?:$/.test(location.protocol)) {
-  if (sharedOpinionMore) {
-    sharedOpinionMore.addEventListener('click', () => refreshSharedOpinions(true));
+  if (sharedOpinionSentinel && 'IntersectionObserver' in window) {
+    sharedPaginationObserver = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting) && !document.hidden) refreshSharedOpinions(true);
+    }, {rootMargin:'160px'});
   }
+  if ('EventSource' in window) {
+    const stream = new EventSource('/api/events');
+    stream.addEventListener('reports', () => {
+      if (document.hidden) return;
+      refreshSharedOpinions();
+    });
+    window.addEventListener('pagehide', event => { if (!event.persisted) stream.close(); });
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshSharedOpinions(); });
+  setInterval(() => { if (!document.hidden) refreshSharedOpinions(); }, 45000);
   refreshSharedOpinions();
 }

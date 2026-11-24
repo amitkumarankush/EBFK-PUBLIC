@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#03180b">
   <title>Community Opinion | EBFK-PUBLIC</title>
   <link rel="icon" href="assets/images/favicon.png">
+  <link rel="preload" href="/api/community/opinions" as="fetch" crossorigin="use-credentials">
   <link rel="stylesheet" href="css/styles.css">
   <link rel="stylesheet" href="css/account.css">
   <link rel="stylesheet" href="css/opinion.css">
@@ -113,7 +114,7 @@
         <div id="opinion-feed-container" class="opinion-feed-list single-column-stream" aria-live="polite"></div>
 
         <div class="opinion-feed-footer-actions">
-          <button id="shared-opinions-more" class="pill outline" type="button" hidden>Load More Opinions</button>
+          <div id="shared-opinions-sentinel" aria-hidden="true" hidden></div>
           <p id="shared-opinions-status" role="status"></p>
         </div>
 

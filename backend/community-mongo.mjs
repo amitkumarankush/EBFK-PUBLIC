@@ -190,22 +190,43 @@ export async function handleCommunity(req,res,url,json,notify,reportExists,confi
       const requested=url.searchParams.get('opinion');
       const query={deleted:{$ne:true},...city && {cityKey:city},
         ...(requested ? {_id:objectId(requested)} : before ? {_id:{$lt:objectId(before)}} : {})};
-      const rows=await collection('opinions').find(query,{projection:{cityKey:0}}).sort({_id:-1}).limit(11).toArray();
+      const [rows,viewer]=await Promise.all([
+        collection('opinions').find(query,{projection:{cityKey:0}}).sort({_id:-1}).limit(11).toArray(),
+        account()
+      ]);
       const page=rows.slice(0,10);
       const accountIds=page.map(row=>row.accountId).filter(Boolean);
-      const [profiles,viewer,commentCounts]=await Promise.all([
+      const opinionIds=page.map(row=>row._id);
+      const reportIds=[...new Set(page.map(row=>row.reportId).filter(Number.isSafeInteger))];
+      const [profiles,commentCounts,actions,reports]=await Promise.all([
         accountIds.length ? collection('accounts').find({_id:{$in:accountIds}},{projection:{photo:1}}).toArray() : [],
-        account(),
         page.length ? collection('comments').aggregate([
-          {$match:{opinionId:{$in:page.map(row=>row._id)}}},
+          {$match:{opinionId:{$in:opinionIds}}},
           {$group:{_id:'$opinionId',count:{$sum:1}}}
-        ]).toArray() : []
+        ]).toArray() : [],
+        page.length ? collection('opinionActions').aggregate([
+          {$match:{opinionId:{$in:opinionIds},$or:[{kind:'support'},...viewer ? [{kind:'bookmark',accountId:viewer._id}] : []]}},
+          {$group:{_id:{opinionId:'$opinionId',kind:'$kind'},count:{$sum:1},
+            active:{$max:{$eq:['$accountId',viewer?._id ?? null]}}}}
+        ]).toArray() : [],
+        reportIds.length ? collection('reports').find(
+          {_id:{$in:reportIds},deleted:{$ne:true},visibility:{$ne:'private'}},
+          {projection:{category:1,'evidence.type':1,'evidence.url':1}}
+        ).toArray() : []
       ]);
       const photos=new Map(profiles.map(profile=>[String(profile._id),profile.photo]));
       const discussions=new Map(commentCounts.map(row=>[String(row._id),row.count]));
+      const engagement=new Map(actions.map(row=>[String(row._id.opinionId)+':'+row._id.kind,row]));
+      const linkedReports=new Map(reports.map(report=>[report._id,report]));
       const items=page.map(({accountId,...opinion})=>{
         const photo=photos.get(String(accountId));
+        const support=engagement.get(String(opinion._id)+':support');
+        const bookmark=engagement.get(String(opinion._id)+':bookmark');
+        const report=linkedReports.get(opinion.reportId);
         return {...opinion,canManage:Boolean(viewer && accountId?.equals(viewer._id)),commentCount:discussions.get(String(opinion._id)) ?? 0,
+          supports:support?.count ?? 0, supported:Boolean(viewer && support?.active), saved:Boolean(bookmark?.active),
+          reportCategory:report?.category,
+          linkedPhotos:(report?.evidence ?? []).filter(media=>media.type?.startsWith('image/') && /^\/api\/media\/\d+$/.test(media.url)).map(media=>media.url),
           authorAvatar:typeof photo==='string' && photo.startsWith('https://') ? photo : ''};
       });
       return send(200,{items,next:rows.length>10 ? page.at(-1)._id : null});

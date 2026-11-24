@@ -265,6 +265,7 @@
   transition: color .2s;
 }
 .post-location:hover { text-decoration: underline; color: #d8ff77; }
+.post-location[hidden] { display: none; }
 .post-location:focus-visible { outline: 2px solid #bdff42; outline-offset: 2px; border-radius: .2rem; }
 
 .post-gallery {
@@ -448,10 +449,10 @@
 .severity-low, .severity-unrated { color: #315544; background: #e2eee4; }
 .live-report-card { display: grid; gap: .7rem 1rem; align-items: start; padding: .85rem 1rem; }
 .live-report-copy { display: grid; gap: .35rem; min-width: 0; overflow-wrap: anywhere; }
-.live-report-header { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: .65rem; min-width: 0; }
+.live-report-header { grid-column: 1 / -1; display: flex; align-items: flex-start; justify-content: space-between; gap: .65rem; min-width: 0; }
 .live-report-menu { position: relative; z-index: 1; flex: none; }
-.live-report-menu > summary { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; list-style: none; border: 1px solid #428253; border-radius: .65rem; cursor: pointer; }
-.live-report-menu > summary:hover, .live-report-menu[open] > summary { background: #183d28; color: #c6ff71; }
+.live-report-menu > summary { display: grid; place-items: center; width: 30px; height: 30px; list-style: none; border: 1px solid #1a4228; border-radius: 50%; background: #082113; color: #8fa896; cursor: pointer; }
+.live-report-menu > summary:hover, .live-report-menu[open] > summary { border-color: #aef653; background: #113824; color: #aef653; box-shadow: 0 0 10px #aef65325; }
 .live-report-menu > summary::-webkit-details-marker { display: none; }
 .live-report-menu > div { position: absolute; inset: calc(100% + .3rem) 0 auto auto; width: max-content; padding: .3rem; border: 1px solid #428253; border-radius: .5rem; background: #0d2d1d; }
 .live-report-menu button { display: block; width: 100%; border: 0; border-radius: .3rem; padding: .45rem .65rem; background: transparent; color: inherit; text-align: start; cursor: pointer; }
@@ -469,8 +470,6 @@
 .live-report-tags, .live-report-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
 .live-report-actions { grid-column: 1 / -1; border-top: 1px solid #285436; padding-top: .65rem; }
 .live-report-media { position: relative; display: grid; align-content: start; gap: .45rem; min-width: 0; }
-.live-report-media > .live-report-menu { position: absolute; inset: .45rem .45rem auto auto; }
-.live-report-media > .live-report-menu > summary { background: #092419; color: #f1ffe9; }
 .live-report-media img, .live-report-media video {
   display: block;
   width: 100%;

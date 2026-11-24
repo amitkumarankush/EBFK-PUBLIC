@@ -45,10 +45,12 @@ exploreState.addEventListener('change', updateExploreCities);
 exploreCity.addEventListener('change', filterExploreLocations);
 updateExploreCities();
 
-function showExploreMap(address) {
-  const query = encodeURIComponent(address);
-  exploreMapAddress.textContent = address;
-  exploreMapFrame.title = 'Google Maps preview for ' + address;
+function showExploreMap(address, coordinates) {
+  const hasPin = Number.isFinite(coordinates?.lat) && Number.isFinite(coordinates?.lon);
+  const pin = hasPin ? coordinates.lat + ', ' + coordinates.lon : '';
+  const query = encodeURIComponent(pin || address);
+  exploreMapAddress.textContent = address || pin;
+  exploreMapFrame.title = 'Google Maps preview for ' + (address || 'the reported location');
   exploreMapFrame.src = 'https://maps.google.com/maps?q=' + query + '&z=16&output=embed';
   exploreMapLink.href = 'https://www.google.com/maps/search/?api=1&query=' + query;
   exploreMap.showModal();
@@ -210,9 +212,15 @@ if (sharedReportsEnabled) {
   const location = document.createElement('button');
   location.type = 'button';
   location.className = 'post-location';
-  const address = [...new Set([record.location,record.city,record.state].filter(Boolean))].join(', ');
-  location.textContent = address;
-  location.addEventListener('click', () => showExploreMap(address));
+  location.setAttribute('aria-haspopup', 'dialog');
+  const city = record.city?.trim();
+  const state = record.state?.trim();
+  const area = [city, city?.toLowerCase() === state?.toLowerCase() ? '' : state].filter(Boolean);
+  const detail = record.location?.trim();
+  const address = [...new Set([detail,...area].filter(Boolean))].join(', ');
+  location.textContent = area.join(', ') || 'View location';
+  location.hidden = !address && !record.coordinates;
+  location.addEventListener('click', () => showExploreMap(address,record.coordinates));
   const description = document.createElement('p');
   description.textContent = record.description;
   const badge = document.createElement('span');
@@ -255,6 +263,7 @@ if (sharedReportsEnabled) {
   const byline = document.createElement('header');
   byline.className = 'live-report-header';
   byline.append(author);
+  if (record.canManage) byline.append(reportMenu(record,card));
   copy.append(location,title,tags,description);
   card.append(byline,copy);
   const gallery = document.createElement('div');
@@ -295,11 +304,6 @@ if (sharedReportsEnabled) {
       gallery.prepend(slider);
       setupExploreGallery(slider);
     }
-  }
-  if (record.canManage) {
-    const menu = reportMenu(record,card);
-    if (gallery.childElementCount) gallery.prepend(menu);
-    else byline.append(menu);
   }
   if (gallery.childElementCount) card.append(gallery);
   card.append(actions);

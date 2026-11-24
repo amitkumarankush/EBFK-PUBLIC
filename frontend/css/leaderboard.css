@@ -202,7 +202,23 @@ body.leaderboard-active {
 #rank-reporter .rank-reporter { margin: 0 0 .85rem; }
 #rank-reporter .rank-avatar { width: 2.5rem; height: 2.5rem; }
 .rank-risk { justify-self: start; border-radius: 1rem; padding: .2rem .5rem; background: #35433b; font-size: .8rem; white-space: nowrap; }
-#rank-more { margin-top: .65rem; }
+#rank-refresh {
+  position: fixed;
+  z-index: 10;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid #91cd70a8;
+  border-radius: 50%;
+  color: #c6ff71;
+  background: #0b301bbb;
+  backdrop-filter: blur(8px);
+}
+#rank-refresh:hover { border-color: #c6ff71; background: #18412cdd; }
+#rank-refresh:disabled { opacity: .65; cursor: wait; }
 .rank-risk[data-level="4"] { background: #a62327; }
 .rank-risk[data-level="3"] { background: #ff9f38; color: #231500; }
 .rank-risk[data-level="2"] { background: #f9d759; color: #231c00; }

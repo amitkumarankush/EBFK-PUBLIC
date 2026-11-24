@@ -4,7 +4,7 @@ const rankAreaButtons = document.querySelectorAll('[data-rank-area]');
 const rankCategory = document.querySelector('#rank-category');
 const rankDescription = document.querySelector('#rank-description');
 const rankResults = document.querySelector('#ranking');
-const rankMore = document.querySelector('#rank-more');
+const rankRefresh = document.querySelector('#rank-refresh');
 const rankSummary = document.querySelector('#rank-summary');
 const rankMap = document.querySelector('#rank-map');
 const rankMapDialog = document.querySelector('#rank-map-dialog');
@@ -32,6 +32,7 @@ let selectedReport;
 let stopPhotoRotation;
 const rankPageSize = 100;
 let rankLimit = rankPageSize;
+let canShowMoreReports = false;
 let rankArea = 'india';
 let rankCity = '';
 let rankState = '';
@@ -321,7 +322,7 @@ function renderLeaderboard() {
   reports.sort((a, b) => riskScore(b) - riskScore(a) || weightedReportScore(b) - weightedReportScore(a) ||
     (b.createdAt || 0) - (a.createdAt || 0));
   const top = reports.slice(0, rankLimit);
-  rankMore.hidden = top.length === reports.length;
+  canShowMoreReports = top.length < reports.length;
   const showing = `Showing ${top.length} of ${reports.length} open reports in this area.`;
   if (reportLoadFailed) rankDescription.textContent = 'Reports could not be loaded. Reopen the leaderboard to retry.';
   else rankDescription.textContent = `Reported issues and their risk levels. ${showing}`;
@@ -405,21 +406,23 @@ rankCategory.addEventListener('change', () => {
   rankLimit = rankPageSize;
   renderLeaderboard();
 });
-rankMore.addEventListener('click', () => {
-  const firstNewReport = rankLimit;
+rankResults.addEventListener('scroll', () => {
+  if (!canShowMoreReports || rankResults.scrollHeight - rankResults.scrollTop - rankResults.clientHeight > 200) return;
+  const scrollTop = rankResults.scrollTop;
   rankLimit += rankPageSize;
   renderLeaderboard();
-  rankResults.querySelectorAll('button')[firstNewReport]?.focus();
-});
+  rankResults.scrollTop = scrollTop;
+}, {passive:true});
 
 async function openRiskLeaderboard(loadReports) {
   const request = ++leaderboardRequest;
   const reports = await loadReports().catch(() => null);
   if (request !== leaderboardRequest) return;
-  if (reports === null && savedReports.length) return;
+  if (reports === null && savedReports.length) return false;
   savedReports = reports ?? [];
   reportLoadFailed = reports === null;
   renderLeaderboard();
+  return reports !== null;
 }
 
 function loadLeaderboard() {
@@ -428,6 +431,15 @@ function loadLeaderboard() {
     return reports.filter(report => report.visibility !== 'private' && report.status !== 'resolved');
   });
 }
+
+rankRefresh.addEventListener('click', async () => {
+  rankRefresh.disabled = true;
+  try {
+    if (await loadLeaderboard() === false) rankDescription.textContent = 'Could not refresh the leaderboard. Try again.';
+  } finally {
+    rankRefresh.disabled = false;
+  }
+});
 
 document.addEventListener('DOMContentLoaded', () => {
   loadRankLocation();

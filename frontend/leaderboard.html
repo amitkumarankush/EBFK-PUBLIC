@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#03180b">
   <title>Critical Problems Leaderboard | EBFK-PUBLIC</title>
   <link rel="icon" href="assets/images/favicon.png">
+  <link rel="preload" href="/api/ranking/reports" as="fetch" crossorigin="use-credentials">
   <link rel="stylesheet" href="css/styles.css">
   <link rel="stylesheet" href="css/account.css">
   <link rel="stylesheet" href="css/leaderboard.css">
@@ -86,8 +87,7 @@
         <section class="rank-panel">
           <h2><i data-icon="rank"></i> Top 100 problems by risk</h2>
           <div class="rank-columns" aria-hidden="true"><span>#</span><span>Problem / Location</span><span>Risk</span><span></span></div>
-          <div id="ranking" class="rank-results"></div>
-          <button type="button" id="rank-more" class="pill outline" hidden>Show more ranked reports</button>
+          <div id="ranking" class="rank-results" role="region" aria-label="Ranked reports" tabindex="0"></div>
         </section>
         <div class="rank-side">
           <section class="rank-panel" id="rank-details" aria-labelledby="rank-details-heading">
@@ -106,6 +106,7 @@
       </div>
     </div>
   </main>
+  <button type="button" id="rank-refresh" aria-label="Refresh leaderboard" title="Refresh leaderboard"><i data-icon="refresh"></i></button>
   <dialog id="rank-map-dialog" aria-labelledby="rank-map-title">
     <button class="close" type="button" data-close aria-label="Close map">×</button>
     <h2 id="rank-map-title"></h2>

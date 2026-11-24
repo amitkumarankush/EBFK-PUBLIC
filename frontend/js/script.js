@@ -55,7 +55,7 @@ async function saveSharedReport(record) {
 }
 
 async function loadSharedReports() {
-  let response = await fetch('/api/ranking/reports');
+  let response = await fetch('/api/ranking/reports', {credentials:'include'});
   if (response.status === 404 || response.status === 405) response = await fetch('/api/reports');
   if (!response.ok) throw new Error('Reports unavailable.');
   return response.json();

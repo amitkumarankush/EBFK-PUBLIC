@@ -100,7 +100,7 @@ async function requestCommunity(path, body, method = undefined) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
       };
-  const response = await fetch('/api/community/' + path, options);
+  const response = await fetch('/api/community/' + path, {...options,credentials:'include'});
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || 'Community request failed.');
   return result;
