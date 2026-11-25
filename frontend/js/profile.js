@@ -55,8 +55,11 @@
 
     const optionList = [...cities];
     if (resolvedCity && !optionList.some(c => c.toLowerCase() === resolvedCity.toLowerCase())) {
-      // Only include an unlisted town/city if it belongs to the user's currently saved or freshly auto-detected location for this same state
-      if (allowSavedExtra) {
+      const canonicalState = locApi ? (locApi.resolveState(cleanState) || cleanState) : cleanState;
+      const otherState = locApi ? locApi.findStateForCity(resolvedCity) : '';
+      const belongsElsewhere = Boolean(otherState && otherState.toLowerCase() !== canonicalState.toLowerCase());
+      // Only include an unlisted town/city if it came from auto-detect or saved profile and does not belong to a different state
+      if (allowSavedExtra && !belongsElsewhere) {
         optionList.push(resolvedCity);
         optionList.sort((a, b) => a.localeCompare(b));
       } else {
