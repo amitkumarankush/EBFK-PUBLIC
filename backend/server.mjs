@@ -6,12 +6,36 @@ import { assessReportRisk } from './report-risk.mjs';
 import { attachmentGps, verifyReportLocation } from './report-verification.mjs';
 import { hasSyntheticImageIndicators } from './report-vision.mjs';
 import { createServer } from 'node:http';
-import { createReadStream } from 'node:fs';
+import { createReadStream, readFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { dirname, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../frontend');
+
+function loadLocalEnvFiles() {
+  const repoRoot = resolve(root, '..');
+  for (const name of ['.env', '.env.local', '.vnv']) {
+    try {
+      const content = readFileSync(resolve(repoRoot, name), 'utf8');
+      for (const rawLine of content.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith('#')) continue;
+        const clean = line.startsWith('export ') ? line.slice(7).trim() : line;
+        const eq = clean.indexOf('=');
+        if (eq <= 0) continue;
+        const key = clean.slice(0, eq).trim();
+        if (!key || (process.env[key] !== undefined && process.env[key] !== '')) continue;
+        let val = clean.slice(eq + 1).trim();
+        if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+          val = val.slice(1, -1);
+        }
+        process.env[key] = val;
+      }
+    } catch {}
+  }
+}
+loadLocalEnvFiles();
 const streams = new Set();
 const rateWindows = new Map();
 let nextRateSweep = 0;
@@ -171,6 +195,25 @@ export async function handleRequest(req,res) {
         console.error('Database health check failed:',reason);
         return json(res,503,{status:'unavailable',reason});
       }
+    }
+    if (req.method === 'GET' && path === '/api/maps-config') {
+      const candidates = [
+        process.env.GOOGLE_MAPS_API_KEY,
+        process.env.GOOGLE_MAP_API_KEY,
+        process.env.GOOGLE_API_KEY,
+        process.env.MAPS_API_KEY,
+        process.env.VITE_GOOGLE_MAPS_API_KEY,
+        process.env.PUBLIC_GOOGLE_MAPS_API_KEY
+      ].map(v => (v ?? '').trim()).filter(Boolean);
+      const validKey = candidates.find(v => !/^GOCSPX-/i.test(v) && !/\.apps\.googleusercontent\.com$/i.test(v)) || '';
+      const mapId = (process.env.GOOGLE_MAPS_MAP_ID || process.env.GOOGLE_MAP_ID || '').trim();
+      const photorealistic = process.env.GOOGLE_MAPS_3D === '1' || process.env.GOOGLE_MAPS_PHOTOREALISTIC === '1';
+      return json(res, 200, {
+        enabled: Boolean(validKey),
+        apiKey: validKey,
+        mapId,
+        photorealistic
+      });
     }
     if (req.method === 'POST' && path === '/api/photo-location') {
       if (req.headers['content-type'] !== 'image/jpeg') return json(res,415,{error:'Choose a JPEG photo to check its GPS metadata.'});

@@ -418,7 +418,10 @@
 .explore-map-heading { padding: 1.1rem 3rem .85rem 1.2rem; }
 .explore-map-heading h2 { margin: 0 0 .25rem; color: #c6ff71; font-size: 1.2rem; }
 .explore-map-heading p { margin: 0; color: #bed2c0; font-size: .92rem; }
-#explore-map-frame { display: block; width: 100%; height: clamp(220px, 48dvh, 400px); border: 0; border-block: 1px solid #285436; background: #061910; }
+#explore-map-frame,
+#explore-map-3d { display: block; width: 100%; height: clamp(220px, 48dvh, 400px); border: 0; border-block: 1px solid #285436; background: #061910; }
+#explore-map-frame[hidden],
+#explore-map-3d[hidden] { display: none !important; }
 .explore-map-actions { display: flex; justify-content: flex-end; padding: .85rem 1.2rem; }
 .explore-map-actions .pill { font-size: .9rem; }
 .explore-map .close { color: #f1ffe9; }

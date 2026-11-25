@@ -200,8 +200,14 @@ function formatDate(timestamp) {
   return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+let rankMapSession = 0;
+let rankMapHandle = null;
+
 function openRankMap(report) {
   if (!report || rankMapDialog.open) return;
+  const session = ++rankMapSession;
+  rankMapHandle?.destroy();
+  rankMapHandle = null;
   const place = reportPlace(report);
   const link = document.createElement('a');
   link.target = '_blank';
@@ -220,10 +226,41 @@ function openRankMap(report) {
   link.textContent = 'Open in Google Maps ↗';
   rankMap.replaceChildren(map, link);
   rankMapDialog.showModal();
+
+  if (window.EbfkGoogleMaps) {
+    const viewerBox = document.createElement('div');
+    viewerBox.className = 'ebfk-gmap-viewer';
+    window.EbfkGoogleMaps.mountViewerMap(viewerBox, {
+      lat: report.coordinates?.lat,
+      lon: report.coordinates?.lon,
+      address: place,
+      onAuthError() {
+        if (session !== rankMapSession || !rankMapDialog.open) return;
+        viewerBox.remove();
+        if (!map.isConnected) rankMap.prepend(map);
+        map.hidden = false;
+      }
+    }).then(handle => {
+      if (session !== rankMapSession || !rankMapDialog.open) {
+        handle?.destroy();
+        return;
+      }
+      if (handle) {
+        rankMapHandle = handle;
+        map.hidden = true;
+        rankMap.prepend(viewerBox);
+      }
+    }).catch(() => {});
+  }
 }
 
 rankDetailsLocation.addEventListener('click', () => openRankMap(selectedReport));
-rankMapDialog.addEventListener('close', () => rankMap.replaceChildren());
+rankMapDialog.addEventListener('close', () => {
+  rankMapSession++;
+  rankMapHandle?.destroy();
+  rankMapHandle = null;
+  rankMap.replaceChildren();
+});
 rankDetailsDialog?.addEventListener('close', () => {
   stopPhotoRotation?.();
   stopPhotoRotation = undefined;

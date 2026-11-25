@@ -79,6 +79,12 @@ const confirmLocation = document.querySelector('#confirm-report-location');
 const initialMapCenter = [25.6133, 85.1129];
 let locationMap;
 let locationPin;
+let googleMapCtrl = null;
+let mapInitStarted = false;
+let mapZoomBound = false;
+let mapResizeObserved = false;
+let pendingMapView = null;
+let pendingMapAccuracy = null;
 let locationSearchRequest;
 let reportFiles = [];
 let previewUrls = [];
@@ -94,13 +100,91 @@ function updateDescriptionCount() {
   document.querySelector('#description-count').textContent = reportFields.description.value.length + ' / 500';
 }
 
-function centerReportMap(coordinates) {
+function clearMapAccuracy() {
+  pendingMapAccuracy = null;
+  googleMapCtrl?.clearAccuracyCircle();
+  if (locationAccuracyCircle) {
+    locationAccuracyCircle.remove();
+    locationAccuracyCircle = null;
+  }
+}
+
+function updateZoomControls() {
+  if (googleMapCtrl) {
+    const z = googleMapCtrl.getZoom();
+    zoomIn.disabled = z >= 21;
+    zoomOut.disabled = z <= 2;
+    return;
+  }
+  if (locationMap) {
+    zoomIn.disabled = locationMap.getZoom() >= locationMap.getMaxZoom();
+    zoomOut.disabled = locationMap.getZoom() <= locationMap.getMinZoom();
+  }
+}
+
+function bindSharedMapControls() {
+  if (!mapZoomBound) {
+    mapZoomBound = true;
+    zoomIn.addEventListener('click', () => {
+      if (googleMapCtrl) {
+        googleMapCtrl.setZoom(Math.min(21, googleMapCtrl.getZoom() + 1));
+        updateZoomControls();
+      } else if (locationMap && locationPin) {
+        locationMap.setZoomAround(locationPin.getLatLng(), locationMap.getZoom() + 1);
+      }
+    });
+    zoomOut.addEventListener('click', () => {
+      if (googleMapCtrl) {
+        googleMapCtrl.setZoom(Math.max(2, googleMapCtrl.getZoom() - 1));
+        updateZoomControls();
+      } else if (locationMap && locationPin) {
+        locationMap.setZoomAround(locationPin.getLatLng(), locationMap.getZoom() - 1);
+      }
+    });
+  }
+  if (!mapResizeObserved && mapCanvas) {
+    mapResizeObserved = true;
+    new ResizeObserver(() => {
+      if (!mapCanvas.offsetWidth) return;
+      if (googleMapCtrl) googleMapCtrl.invalidateSize();
+      else locationMap?.invalidateSize({ animate: false, debounceMoveend: true });
+    }).observe(mapCanvas);
+  }
+}
+
+function centerReportMap(coordinates, zoom = 17) {
   const center = coordinates ? [coordinates.lat, coordinates.lon] : initialMapCenter;
-  locationMap?.setView(center, 17, { animate: false });
+  pendingMapView = { lat: center[0], lon: center[1], zoom };
+  if (googleMapCtrl) {
+    googleMapCtrl.setView(center[0], center[1], zoom);
+    return;
+  }
+  locationMap?.setView(center, zoom, { animate: false });
   locationPin?.setLatLng(center);
 }
 
-function showReportMap() {
+let pinMoveTimeout;
+function handleMovedPin(lat, lon) {
+  confirmLocation.disabled = false;
+  reportFields.coordinates.value = lat.toFixed(6) + ', ' + lon.toFixed(6);
+  updatePhotoGps();
+  if (pendingMapAccuracy) {
+    pendingMapAccuracy.lat = lat;
+    pendingMapAccuracy.lon = lon;
+  }
+  if (googleMapCtrl && pendingMapAccuracy) {
+    googleMapCtrl.setAccuracyCircle(lat, lon, pendingMapAccuracy.radius);
+  } else if (locationAccuracyCircle) {
+    locationAccuracyCircle.setLatLng([lat, lon]);
+  }
+  locationStatus.textContent = 'Pin moved. Resolving address…';
+  clearTimeout(pinMoveTimeout);
+  pinMoveTimeout = setTimeout(() => {
+    namePinnedLocation({ lat, lon });
+  }, 450);
+}
+
+function initLeafletFallbackMap() {
   if (locationMap) {
     locationMap.invalidateSize({ animate: false });
     return;
@@ -115,7 +199,8 @@ function showReportMap() {
     scrollWheelZoom: false,
     zoomControl: false
   });
-  centerReportMap(parseReportCoordinates(reportFields.coordinates.value.trim()));
+  const initCoords = pendingMapView || parseReportCoordinates(reportFields.coordinates.value.trim());
+  centerReportMap(initCoords, pendingMapView?.zoom || 17);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -134,24 +219,23 @@ function showReportMap() {
     alt: 'Problem location pin. Use the arrow keys to move it.'
   }).addTo(locationMap);
 
-  let pinMoveTimeout;
-  function movePin(position) {
-    locationPin.setLatLng(position);
-    confirmLocation.disabled = false;
-    reportFields.coordinates.value = position.lat.toFixed(6) + ', ' + position.lng.toFixed(6);
-    updatePhotoGps();
-    if (locationAccuracyCircle) {
-      locationAccuracyCircle.setLatLng(position);
-    }
-    locationStatus.textContent = 'Pin moved. Resolving address…';
-    clearTimeout(pinMoveTimeout);
-    pinMoveTimeout = setTimeout(() => {
-      namePinnedLocation({ lat: position.lat, lon: position.lng });
-    }, 450);
+  if (pendingMapAccuracy) {
+    locationAccuracyCircle = L.circle([pendingMapAccuracy.lat, pendingMapAccuracy.lon], {
+      radius: pendingMapAccuracy.radius,
+      color: '#aef653',
+      fillColor: '#aef653',
+      fillOpacity: 0.15,
+      weight: 1.5
+    }).addTo(locationMap);
   }
 
-  locationMap.on('click', event => movePin(event.latlng));
-  locationPin.on('dragend', () => movePin(locationPin.getLatLng()));
+  function moveLeafletPin(position) {
+    locationPin.setLatLng(position);
+    handleMovedPin(position.lat, position.lng);
+  }
+
+  locationMap.on('click', event => moveLeafletPin(event.latlng));
+  locationPin.on('dragend', () => moveLeafletPin(locationPin.getLatLng()));
   const pinElement = locationPin.getElement();
   pinElement.setAttribute('aria-label', 'Problem location pin. Use the arrow keys to move it.');
   pinElement.addEventListener('keydown', event => {
@@ -161,29 +245,71 @@ function showReportMap() {
     const nextPoint = locationMap.latLngToContainerPoint(locationPin.getLatLng()).add(offsets[event.key]);
     const size = locationMap.getSize();
     if (nextPoint.x >= 0 && nextPoint.y >= 0 && nextPoint.x <= size.x && nextPoint.y <= size.y) {
-      movePin(locationMap.containerPointToLatLng(nextPoint));
+      moveLeafletPin(locationMap.containerPointToLatLng(nextPoint));
     }
   });
 
-  function updateZoomControls() {
-    zoomIn.disabled = locationMap.getZoom() >= locationMap.getMaxZoom();
-    zoomOut.disabled = locationMap.getZoom() <= locationMap.getMinZoom();
-  }
-
   locationMap.on('zoomend', updateZoomControls);
-  zoomIn.addEventListener('click', () => locationMap.setZoomAround(locationPin.getLatLng(), locationMap.getZoom() + 1));
-  zoomOut.addEventListener('click', () => locationMap.setZoomAround(locationPin.getLatLng(), locationMap.getZoom() - 1));
+  bindSharedMapControls();
   updateZoomControls();
   confirmLocation.disabled = false;
+}
 
-  new ResizeObserver(() => {
-    if (mapCanvas.offsetWidth) locationMap.invalidateSize({ animate: false, debounceMoveend: true });
-  }).observe(mapCanvas);
+function showReportMap() {
+  if (googleMapCtrl) {
+    googleMapCtrl.invalidateSize();
+    return;
+  }
+  if (locationMap) {
+    locationMap.invalidateSize({ animate: false });
+    return;
+  }
+  if (mapInitStarted) return;
+  mapInitStarted = true;
+  bindSharedMapControls();
+
+  const savedCoords = parseReportCoordinates(reportFields.coordinates.value.trim());
+  const startCoords = pendingMapView || (savedCoords ? { lat: savedCoords.lat, lon: savedCoords.lon, zoom: 17 } : { lat: initialMapCenter[0], lon: initialMapCenter[1], zoom: 17 });
+
+  if (window.EbfkGoogleMaps?.mountPickerMap) {
+    window.EbfkGoogleMaps.mountPickerMap(mapCanvas, {
+      initialCenter: { lat: startCoords.lat, lon: startCoords.lon },
+      onPinMove: (lat, lon) => handleMovedPin(lat, lon),
+      onReady(ctrl) {
+        googleMapCtrl = ctrl;
+        if (pendingMapView) {
+          ctrl.setView(pendingMapView.lat, pendingMapView.lon, pendingMapView.zoom || 17);
+        }
+        if (pendingMapAccuracy) {
+          ctrl.setAccuracyCircle(pendingMapAccuracy.lat, pendingMapAccuracy.lon, pendingMapAccuracy.radius);
+        }
+        ctrl.onZoomChanged(updateZoomControls);
+        updateZoomControls();
+        confirmLocation.disabled = false;
+      },
+      onFallback() {
+        googleMapCtrl = null;
+        initLeafletFallbackMap();
+      }
+    });
+  } else {
+    initLeafletFallbackMap();
+  }
 }
 
 confirmLocation.addEventListener('click', () => {
-  if (!locationPin) return;
-  const { lat, lng } = locationMap.wrapLatLng(locationPin.getLatLng());
+  let lat, lng;
+  if (googleMapCtrl) {
+    const pin = googleMapCtrl.getPin();
+    lat = pin.lat;
+    lng = pin.lon;
+  } else if (locationPin && locationMap) {
+    const wrapped = locationMap.wrapLatLng(locationPin.getLatLng());
+    lat = wrapped.lat;
+    lng = wrapped.lng;
+  } else {
+    return;
+  }
   const position = lat.toFixed(6) + ', ' + lng.toFixed(6);
   if (reportFields.coordinates.value !== position || parseReportCoordinates(reportFields.location.value.trim())) {
     namePinnedLocation({ lat, lon: lng });
@@ -307,10 +433,7 @@ function selectLocation(label, coordinates, city, state) {
   reportFields.state.value = (state || '').slice(0, reportFields.state.maxLength);
   centerReportMap(coordinates);
   confirmLocation.disabled = false;
-  if (locationAccuracyCircle) {
-    locationAccuracyCircle.remove();
-    locationAccuracyCircle = null;
-  }
+  clearMapAccuracy();
   locationStatus.textContent = 'Location selected: ' + label + '. Drag pin on map to fine-tune.';
   reportFields.location.focus();
 }
@@ -536,22 +659,6 @@ function applyCurrentPosition(coords) {
   const accuracy = coords.accuracy || 100;
   const center = [lat, lon];
 
-  // Set pin position
-  locationPin?.setLatLng(center);
-
-  // Update or create accuracy circle
-  if (locationAccuracyCircle) {
-    locationAccuracyCircle.setLatLng(center).setRadius(accuracy);
-  } else if (locationMap) {
-    locationAccuracyCircle = L.circle(center, {
-      radius: accuracy,
-      color: '#aef653',
-      fillColor: '#aef653',
-      fillOpacity: 0.15,
-      weight: 1.5
-    }).addTo(locationMap);
-  }
-
   // Smart Zoom based on accuracy
   let targetZoom = 18;
   if (accuracy > 10000) targetZoom = 12;
@@ -560,10 +667,30 @@ function applyCurrentPosition(coords) {
   else if (accuracy > 250) targetZoom = 16;
   else if (accuracy > 80) targetZoom = 17;
 
-  if (locationMap) {
-    locationMap.setView(center, targetZoom, {
-      animate: !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    });
+  pendingMapView = { lat, lon, zoom: targetZoom };
+  pendingMapAccuracy = { lat, lon, radius: accuracy };
+
+  if (googleMapCtrl) {
+    googleMapCtrl.setView(lat, lon, targetZoom);
+    googleMapCtrl.setAccuracyCircle(lat, lon, accuracy);
+  } else {
+    locationPin?.setLatLng(center);
+    if (locationAccuracyCircle) {
+      locationAccuracyCircle.setLatLng(center).setRadius(accuracy);
+    } else if (locationMap) {
+      locationAccuracyCircle = L.circle(center, {
+        radius: accuracy,
+        color: '#aef653',
+        fillColor: '#aef653',
+        fillOpacity: 0.15,
+        weight: 1.5
+      }).addTo(locationMap);
+    }
+    if (locationMap) {
+      locationMap.setView(center, targetZoom, {
+        animate: !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      });
+    }
   }
 
   confirmLocation.disabled = false;

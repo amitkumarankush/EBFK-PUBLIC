@@ -1,7 +1,10 @@
 const exploreMap = document.querySelector('#explore-map');
+const exploreMap3D = document.querySelector('#explore-map-3d');
 const exploreMapFrame = document.querySelector('#explore-map-frame');
 const exploreMapAddress = document.querySelector('#explore-map-address');
 const exploreMapLink = document.querySelector('#explore-map-link');
+let exploreMapSession = 0;
+let exploreMapHandle = null;
 const exploreState = document.querySelector('#explore-state');
 const exploreCity = document.querySelector('#explore-city');
 const exploreLocationEmpty = document.querySelector('#explore-location-empty');
@@ -46,17 +49,59 @@ exploreCity.addEventListener('change', filterExploreLocations);
 updateExploreCities();
 
 function showExploreMap(address, coordinates) {
+  const session = ++exploreMapSession;
+  exploreMapHandle?.destroy();
+  exploreMapHandle = null;
   const hasPin = Number.isFinite(coordinates?.lat) && Number.isFinite(coordinates?.lon);
   const pin = hasPin ? coordinates.lat + ', ' + coordinates.lon : '';
   const query = encodeURIComponent(pin || address);
   exploreMapAddress.textContent = address || pin;
   exploreMapFrame.title = 'Google Maps preview for ' + (address || 'the reported location');
-  exploreMapFrame.src = 'https://maps.google.com/maps?q=' + query + '&z=16&output=embed';
+  const fallbackSrc = 'https://maps.google.com/maps?q=' + query + '&z=16&output=embed';
+  exploreMapFrame.src = fallbackSrc;
+  exploreMapFrame.hidden = false;
+  if (exploreMap3D) {
+    exploreMap3D.hidden = true;
+    exploreMap3D.replaceChildren();
+  }
   exploreMapLink.href = 'https://www.google.com/maps/search/?api=1&query=' + query;
   exploreMap.showModal();
+
+  if (exploreMap3D && window.EbfkGoogleMaps) {
+    window.EbfkGoogleMaps.mountViewerMap(exploreMap3D, {
+      lat: coordinates?.lat,
+      lon: coordinates?.lon,
+      address,
+      onAuthError() {
+        if (session !== exploreMapSession || !exploreMap.open) return;
+        exploreMap3D.hidden = true;
+        exploreMap3D.replaceChildren();
+        exploreMapFrame.src = fallbackSrc;
+        exploreMapFrame.hidden = false;
+      }
+    }).then(handle => {
+      if (session !== exploreMapSession || !exploreMap.open) {
+        handle?.destroy();
+        return;
+      }
+      if (handle) {
+        exploreMapHandle = handle;
+        exploreMapFrame.hidden = true;
+        exploreMapFrame.removeAttribute('src');
+        exploreMap3D.hidden = false;
+      }
+    }).catch(() => {});
+  }
 }
 
 exploreMap.addEventListener('close', () => {
+  exploreMapSession++;
+  exploreMapHandle?.destroy();
+  exploreMapHandle = null;
+  if (exploreMap3D) {
+    exploreMap3D.hidden = true;
+    exploreMap3D.replaceChildren();
+  }
   exploreMapFrame.removeAttribute('src');
 });
 
