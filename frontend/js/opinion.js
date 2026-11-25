@@ -1167,9 +1167,11 @@
         if (selectedLocation === 'india') {
           // All
         } else if (selectedLocation === 'state') {
-          list = list.filter(op => op.location.toLowerCase().includes('bihar'));
+          const userState = getUserCommunityState().toLowerCase();
+          list = list.filter(op => (op.location || '').toLowerCase().includes(userState));
         } else if (selectedLocation === 'city') {
-          list = list.filter(op => op.location.toLowerCase().includes('patna'));
+          const userCity = getUserCommunityCity().toLowerCase();
+          list = list.filter(op => (op.location || '').toLowerCase().includes(userCity));
         }
       }
 
@@ -1526,18 +1528,28 @@
       if (deleteBtn) {
         const id = deleteBtn.dataset.id;
         closeAllDropdownMenus();
-        if (confirm('Are you sure you want to delete your opinion? This action cannot be undone.')) {
-          const success = service.deleteOpinion(id);
-          if (success) {
-            expandedOpinions.delete(id);
-            renderOpinions();
-            updateStats();
-            showToast('Opinion deleted successfully!');
+        (async () => {
+          const confirmed = typeof window.ebfkConfirm === 'function'
+            ? await window.ebfkConfirm({
+                title: 'Delete Opinion?',
+                message: 'Are you sure you want to delete your opinion? This action cannot be undone.',
+                confirmText: 'Delete Opinion',
+                danger: true
+              })
+            : confirm('Are you sure you want to delete your opinion? This action cannot be undone.');
+          if (confirmed) {
+            const success = service.deleteOpinion(id);
+            if (success) {
+              expandedOpinions.delete(id);
+              renderOpinions();
+              updateStats();
+              showToast('Opinion deleted successfully!');
+            }
+            if (/^[a-f0-9]{24}$/i.test(id) && /^https?:$/.test(location.protocol)) {
+              fetch('/api/community/opinions/' + encodeURIComponent(id), { method: 'DELETE' }).catch(() => {});
+            }
           }
-          if (/^[a-f0-9]{24}$/i.test(id) && /^https?:$/.test(location.protocol)) {
-            fetch('/api/community/opinions/' + encodeURIComponent(id), { method: 'DELETE' }).catch(() => {});
-          }
-        }
+        })();
         return;
       }
 

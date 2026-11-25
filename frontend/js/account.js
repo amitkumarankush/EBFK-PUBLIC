@@ -62,10 +62,32 @@ document.body.insertAdjacentHTML('beforeend', `
       <button class="pill outline" type="button" data-sign-out>Sign Out</button>
     </div>
   </dialog>
+
+  <dialog class="auth-dialog ebfk-confirm-dialog" id="ebfk-confirm-dialog" aria-labelledby="ebfk-confirm-title">
+    <button class="close" type="button" data-confirm-cancel aria-label="Close">×</button>
+    <div class="ebfk-confirm-header">
+      <div class="ebfk-confirm-icon" id="ebfk-confirm-icon"><i data-icon="trash"></i></div>
+      <h2 id="ebfk-confirm-title">Confirm Action</h2>
+    </div>
+    <p class="ebfk-confirm-message" id="ebfk-confirm-message"></p>
+    <div class="ebfk-confirm-actions">
+      <button type="button" class="pill outline" id="ebfk-confirm-cancel" data-confirm-cancel>Cancel</button>
+      <button type="button" class="pill bright ebfk-confirm-btn" id="ebfk-confirm-ok">Confirm</button>
+    </div>
+  </dialog>
+
+  <div class="ebfk-global-toast" id="ebfk-global-toast" role="status" aria-live="polite" hidden></div>
 `);
 
 const authDialog = document.querySelector('#auth-dialog');
 const profileDialog = document.querySelector('#profile-dialog');
+const confirmDialog = document.querySelector('#ebfk-confirm-dialog');
+const confirmIconEl = document.querySelector('#ebfk-confirm-icon');
+const confirmTitleEl = document.querySelector('#ebfk-confirm-title');
+const confirmMessageEl = document.querySelector('#ebfk-confirm-message');
+const confirmOkBtn = document.querySelector('#ebfk-confirm-ok');
+const confirmCancelBtn = document.querySelector('#ebfk-confirm-cancel');
+const globalToastEl = document.querySelector('#ebfk-global-toast');
 const profileButton = document.querySelector('.profile-button');
 const profileImage = document.createElement('img');
 profileImage.alt = '';
@@ -138,6 +160,155 @@ function accountKey(email) {
   return 'ebfk-public:account:' + email;
 }
 
+let activeConfirmResolver = null;
+let globalToastTimer = null;
+
+function ebfkShowToast(message, variant = 'info', duration = 3800) {
+  if (!globalToastEl || !message) return;
+  globalToastEl.textContent = message;
+  globalToastEl.classList.remove('is-error', 'is-visible');
+  if (variant === 'error') globalToastEl.classList.add('is-error');
+  globalToastEl.hidden = false;
+  requestAnimationFrame(() => globalToastEl.classList.add('is-visible'));
+  clearTimeout(globalToastTimer);
+  globalToastTimer = setTimeout(() => {
+    globalToastEl.classList.remove('is-visible');
+    setTimeout(() => {
+      if (!globalToastEl.classList.contains('is-visible')) {
+        globalToastEl.hidden = true;
+      }
+    }, 220);
+  }, duration);
+}
+window.ebfkShowToast = ebfkShowToast;
+
+function ebfkConfirm({
+  title = 'Confirm Action',
+  message = 'Are you sure you want to continue?',
+  confirmText = 'Confirm',
+  cancelText = 'Cancel',
+  danger = true,
+  icon = 'trash'
+} = {}) {
+  if (!confirmDialog || typeof confirmDialog.showModal !== 'function') {
+    return Promise.resolve(window.confirm(message));
+  }
+  if (activeConfirmResolver) {
+    activeConfirmResolver(false);
+    activeConfirmResolver = null;
+    if (confirmDialog.open) confirmDialog.close();
+  }
+
+  confirmDialog.classList.toggle('is-danger', Boolean(danger));
+  if (confirmTitleEl) confirmTitleEl.textContent = title;
+  if (confirmMessageEl) confirmMessageEl.textContent = message;
+  if (confirmOkBtn) {
+    confirmOkBtn.textContent = confirmText;
+    confirmOkBtn.classList.toggle('is-danger', Boolean(danger));
+  }
+  if (confirmCancelBtn) confirmCancelBtn.textContent = cancelText;
+  if (confirmIconEl) {
+    confirmIconEl.innerHTML = `<i data-icon="${danger ? (icon || 'trash') : (icon || 'check-circle')}"></i>`;
+    window.renderIcons?.(confirmIconEl);
+  }
+  window.renderIcons?.(confirmDialog);
+
+  return new Promise(resolve => {
+    activeConfirmResolver = resolve;
+    confirmDialog.showModal();
+    confirmCancelBtn?.focus();
+  });
+}
+window.ebfkConfirm = ebfkConfirm;
+
+confirmOkBtn?.addEventListener('click', () => {
+  const resolve = activeConfirmResolver;
+  activeConfirmResolver = null;
+  if (confirmDialog?.open) confirmDialog.close();
+  if (resolve) resolve(true);
+});
+
+confirmDialog?.querySelectorAll('[data-confirm-cancel]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const resolve = activeConfirmResolver;
+    activeConfirmResolver = null;
+    if (confirmDialog.open) confirmDialog.close();
+    if (resolve) resolve(false);
+  });
+});
+
+confirmDialog?.addEventListener('close', () => {
+  if (activeConfirmResolver) {
+    const resolve = activeConfirmResolver;
+    activeConfirmResolver = null;
+    resolve(false);
+  }
+});
+
+let locationDetectInFlight = null;
+
+async function detectAndSaveLocation({ reason = 'login' } = {}) {
+  if (locationDetectInFlight) return locationDetectInFlight;
+  if (!window.EbfkLocations?.detectCurrentLocation || !isSignedIn()) return null;
+
+  const targetEmail = communityAccount?.email || signedInEmail;
+  locationDetectInFlight = (async () => {
+    ebfkShowToast('📍 Requesting location permission to set your city & state…', 'info', 4500);
+    try {
+      const detected = await window.EbfkLocations.detectCurrentLocation();
+      const current = communityAccount;
+      if (!current || (targetEmail && current.email !== targetEmail)) return null;
+
+      const normalized = window.EbfkLocations.normalizeLocation(detected.city, detected.state);
+      const city = normalized.city || detected.city;
+      const state = normalized.state || detected.state;
+      if (!city || !state) {
+        throw new Error('Could not detect city and state from your location.');
+      }
+
+      const { account } = await requestCommunity('account/profile', {
+        name: current.name || 'Citizen User',
+        city,
+        state
+      });
+      setCommunityAccount(account);
+      ebfkShowToast(`📍 Profile location set to ${account.city}, ${account.state}`, 'info', 4200);
+      return account;
+    } catch (err) {
+      const current = communityAccount;
+      const hasSaved = Boolean(current?.city?.trim() && current?.state?.trim());
+      if (err && err.code === 1) {
+        let permanentlyBlocked = false;
+        try {
+          const perm = await navigator.permissions?.query({ name: 'geolocation' });
+          permanentlyBlocked = perm?.state === 'denied';
+        } catch {}
+        if (hasSaved) {
+          ebfkShowToast(`Location permission denied — keeping saved location (${current.city}, ${current.state}).`, 'info', 4500);
+        } else {
+          ebfkShowToast(
+            permanentlyBlocked
+              ? 'Location access is blocked in browser settings. Choose your State & City in Profile.'
+              : 'Location permission denied. Choose your State & City in Edit Profile.',
+            'error',
+            5500
+          );
+        }
+      } else if (!hasSaved) {
+        ebfkShowToast('Could not auto-detect city & state. Please select them in Edit Profile.', 'error', 5000);
+      } else if (reason === 'manual') {
+        ebfkShowToast(err?.message || 'Could not refresh your location.', 'error', 4200);
+      }
+      return null;
+    } finally {
+      locationDetectInFlight = null;
+    }
+  })();
+
+  return locationDetectInFlight;
+}
+window.detectAndSaveLocation = detectAndSaveLocation;
+
 async function finishGoogleSignIn({credential}) {
   googleAuthStatus.textContent = 'Verifying your Google account…';
   let googlePhoto = '';
@@ -152,6 +323,8 @@ async function finishGoogleSignIn({credential}) {
     googleSetup = undefined;
     if (authDialog?.open) authDialog.close();
     profileButton?.focus();
+    try { sessionStorage.setItem('ebfk-public:auto-loc-tried', '1'); } catch {}
+    detectAndSaveLocation({ reason: 'login' });
   } catch (error) {
     googleAuthStatus.textContent = error.message;
   }
@@ -243,6 +416,9 @@ window.ensureReadyToPost = ensureReadyToPost;
 window.isProfileComplete = isProfileComplete;
 window.isSignedIn = isSignedIn;
 window.getCommunityAccount = () => communityAccount;
+window.syncCommunityAccountCache = acc => {
+  if (acc && typeof acc === 'object') setCommunityAccount(acc);
+};
 window.showAccountPanel = showAccountPanel;
 
 profileLocation.addEventListener('submit', async event => {
@@ -287,6 +463,16 @@ if (/^https?:$/.test(location.protocol)) {
   requestCommunity('account').then(({account}) => {
     if (communityAccount !== initialAccount) return;
     setCommunityAccount(account ?? null, { initialSync: true });
+    if (account && (!account.city?.trim() || !account.state?.trim())) {
+      try {
+        if (!sessionStorage.getItem('ebfk-public:auto-loc-tried')) {
+          sessionStorage.setItem('ebfk-public:auto-loc-tried', '1');
+          detectAndSaveLocation({ reason: 'incomplete' });
+        }
+      } catch {
+        detectAndSaveLocation({ reason: 'incomplete' });
+      }
+    }
   }).catch(() => {});
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && !communityAccount) renderGoogleEntry();
@@ -578,6 +764,7 @@ if (btnSignOut) {
     try {
       sessionStorage.removeItem(sessionKey);
       sessionStorage.removeItem(previewKey);
+      sessionStorage.removeItem('ebfk-public:auto-loc-tried');
     } catch {
       // Storage unavailable
     }
@@ -817,7 +1004,7 @@ function renderNotificationDrawer() {
         if (target) { target.resolutionStatus = 'verified'; target.read = true; }
         renderNotificationDrawer();
       } catch (err) {
-        alert(err.message || 'Could not submit verification.');
+        ebfkShowToast(err.message || 'Could not submit verification.', 'error');
         btn.disabled = false;
       }
     });

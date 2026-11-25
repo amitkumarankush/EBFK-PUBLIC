@@ -222,10 +222,13 @@ async function reverseGeocode(lat, lon, signal) {
       const props = data.features?.[0]?.properties;
       if (props && (props.name || props.street || props.district || props.city)) {
         const placeName = [props.name, props.street].filter(Boolean).join(', ') || props.district || props.city;
+        const rawCity = props.city || props.county || props.district || '';
+        const rawState = props.state || '';
+        const normalized = window.EbfkLocations?.normalizeLocation(rawCity, rawState);
         return {
           name: placeName,
-          city: props.city || props.county || props.district || '',
-          state: props.state || ''
+          city: normalized?.city || rawCity,
+          state: normalized?.state || rawState
         };
       }
     }
@@ -241,12 +244,13 @@ async function reverseGeocode(lat, lon, signal) {
       const data = await resp.json();
       const addr = data.address || {};
       const streetPart = addr.road || addr.suburb || addr.neighbourhood || addr.residential || addr.amenity || data.name;
-      const cityPart = addr.city || addr.town || addr.village || addr.county || addr.city_district || '';
+      const cityPart = addr.city || addr.town || addr.village || addr.state_district || addr.county || addr.city_district || '';
       const statePart = addr.state || '';
+      const normalized = window.EbfkLocations?.normalizeLocation(cityPart, statePart);
       return {
         name: streetPart || data.display_name?.split(',')[0] || 'Pinned location',
-        city: cityPart,
-        state: statePart
+        city: normalized?.city || cityPart,
+        state: normalized?.state || statePart
       };
     }
   } catch {}

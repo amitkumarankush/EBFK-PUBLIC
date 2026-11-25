@@ -259,7 +259,15 @@ if (sharedReportsEnabled) {
 
       deleteBtn.addEventListener('click', async () => {
         menu.open = false;
-        if (!window.confirm('Delete this report from the Community Feed and Leaderboard?')) return;
+        const confirmed = typeof window.ebfkConfirm === 'function'
+          ? await window.ebfkConfirm({
+              title: 'Delete Report?',
+              message: 'Delete this report from the Community Feed and Leaderboard? This action cannot be undone.',
+              confirmText: 'Delete Report',
+              danger: true
+            })
+          : window.confirm('Delete this report from the Community Feed and Leaderboard?');
+        if (!confirmed) return;
         deleteBtn.disabled = true;
         try {
           await manageReport(record.id, 'DELETE');

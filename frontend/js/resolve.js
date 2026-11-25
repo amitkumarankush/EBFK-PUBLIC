@@ -217,13 +217,13 @@
       const acct = typeof window.getCommunityAccount === 'function' ? window.getCommunityAccount() : null;
       if (acct?.city?.trim()) return acct.city.trim();
 
-      const sessionEmail = localStorage.getItem('ebfk-public:signed-in-email');
+      const sessionEmail = sessionStorage.getItem('ebfk-public:signed-in-email') || localStorage.getItem('ebfk-public:signed-in-email');
       if (sessionEmail) {
         const saved = JSON.parse(localStorage.getItem('ebfk-public:account:' + sessionEmail) || 'null');
         if (saved?.city?.trim()) return saved.city.trim();
       }
 
-      const preview = JSON.parse(localStorage.getItem('ebfk-public:preview-profile') || 'null');
+      const preview = JSON.parse(sessionStorage.getItem('ebfk-public:preview-profile') || localStorage.getItem('ebfk-public:preview-profile') || 'null');
       if (preview?.city?.trim()) return preview.city.trim();
     } catch {}
     return null;
@@ -232,8 +232,13 @@
   function syncMyCityOption() {
     const userCity = getUserProfileCity();
     const myCityOpt = cityFilter?.querySelector('option[value="my-city"]');
-    if (userCity && myCityOpt) {
-      myCityOpt.textContent = `My City (${userCity})`;
+    if (myCityOpt) {
+      myCityOpt.textContent = userCity ? `My City (${userCity})` : 'My City';
+      window.syncCustomDropdown?.(cityFilter);
+    }
+    if (cityFilter?.value === 'my-city' && userCity && currentCity !== userCity) {
+      currentCity = userCity;
+      loadResolvedFeed();
     }
   }
 
@@ -334,6 +339,7 @@
   // Check user profile city on load and sync
   syncMyCityOption();
   window.addEventListener('storage', syncMyCityOption);
+  window.addEventListener('ebfk-account-change', syncMyCityOption);
 
   loadResolvedFeed();
 })();

@@ -37,6 +37,7 @@
     }
     const trigger = dropdown.querySelector('.ebfk-select-trigger');
     const menu = dropdown.querySelector('.ebfk-select-menu');
+    if (trigger && trigger.disabled) return;
     if (trigger && menu) {
       trigger.classList.add('is-open');
       trigger.setAttribute('aria-expanded', 'true');
@@ -78,9 +79,15 @@
   }
 
   function syncDropdownFromSelect(select, dropdown) {
+    const trigger = dropdown.querySelector('.ebfk-select-trigger');
     const triggerLabel = dropdown.querySelector('.ebfk-select-label');
     const menu = dropdown.querySelector('.ebfk-select-menu');
     if (!triggerLabel || !menu) return;
+
+    const isDisabled = Boolean(select.disabled);
+    if (trigger) trigger.disabled = isDisabled;
+    dropdown.classList.toggle('is-disabled', isDisabled);
+    if (isDisabled && activeDropdown === dropdown) closeActiveDropdown();
 
     const curIndex = select.selectedIndex;
     const selectedOption = (curIndex >= 0 && select.options[curIndex]) || select.options[0];
@@ -224,6 +231,22 @@
         }
       } else if (event.key === 'Tab') {
         closeActiveDropdown();
+      } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        clearTimeout(trigger._typeTimer);
+        trigger._typeQuery = (trigger._typeQuery || '') + event.key.toLowerCase();
+        trigger._typeTimer = setTimeout(() => { trigger._typeQuery = ''; }, 700);
+        const options = Array.from(menu.querySelectorAll('.ebfk-select-option'));
+        const match = options.find(o => o.textContent.trim().toLowerCase().startsWith(trigger._typeQuery))
+          || options.find(o => o.textContent.trim().toLowerCase().startsWith(event.key.toLowerCase()));
+        if (match) {
+          options.forEach(o => o.classList.remove('is-focused'));
+          match.classList.add('is-focused');
+          if (isOpen) {
+            match.scrollIntoView({ block: 'nearest' });
+          } else {
+            selectOption(select, dropdown, match.dataset.value);
+          }
+        }
       }
     });
 
@@ -321,7 +344,8 @@
 
   // Global Escape key listener
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') {
+    if (event.key === 'Escape' && activeDropdown) {
+      event.preventDefault();
       closeActiveDropdown();
     }
   });

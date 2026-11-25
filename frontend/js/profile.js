@@ -13,8 +13,67 @@
   const editInputName = document.querySelector('#edit-input-name');
   const editInputCity = document.querySelector('#edit-input-city');
   const editInputState = document.querySelector('#edit-input-state');
+  const editDetectLocBtn = document.querySelector('#edit-detect-loc-btn');
   const editProfileStatus = document.querySelector('#edit-profile-status');
   let pendingPhotoData = null;
+
+  function populateStateDropdown(selectedState = '') {
+    if (!editInputState) return;
+    const locApi = window.EbfkLocations;
+    const states = locApi ? locApi.getStates() : [];
+    const normalizedState = locApi && selectedState ? (locApi.resolveState(selectedState) || selectedState.trim()) : selectedState.trim();
+
+    editInputState.replaceChildren(new Option('-- Select State --', ''));
+    for (const st of states) {
+      editInputState.append(new Option(st, st));
+    }
+    if (normalizedState && !states.includes(normalizedState)) {
+      editInputState.append(new Option(normalizedState, normalizedState));
+    }
+    editInputState.value = normalizedState || '';
+    window.syncCustomDropdown?.(editInputState);
+  }
+
+  function populateCityDropdown(stateValue = '', selectedCity = '', { allowSavedExtra = false } = {}) {
+    if (!editInputCity) return;
+    const locApi = window.EbfkLocations;
+    const cleanState = String(stateValue || '').trim();
+
+    if (!cleanState) {
+      editInputCity.replaceChildren(new Option('-- Select State first --', ''));
+      editInputCity.value = '';
+      editInputCity.disabled = true;
+      window.syncCustomDropdown?.(editInputCity);
+      return;
+    }
+
+    const cities = locApi ? locApi.getCities(cleanState) : [];
+    let resolvedCity = String(selectedCity || '').trim();
+    if (locApi && resolvedCity) {
+      resolvedCity = locApi.resolveCity(resolvedCity, cleanState) || resolvedCity;
+    }
+
+    const optionList = [...cities];
+    if (resolvedCity && !optionList.some(c => c.toLowerCase() === resolvedCity.toLowerCase())) {
+      // Only include an unlisted town/city if it belongs to the user's currently saved or freshly auto-detected location for this same state
+      if (allowSavedExtra) {
+        optionList.push(resolvedCity);
+        optionList.sort((a, b) => a.localeCompare(b));
+      } else {
+        resolvedCity = '';
+      }
+    }
+
+    editInputCity.disabled = false;
+    editInputCity.replaceChildren(new Option('-- Select City --', ''));
+    for (const city of optionList) {
+      editInputCity.append(new Option(city, city));
+    }
+
+    const exactMatch = optionList.find(c => c.toLowerCase() === resolvedCity.toLowerCase());
+    editInputCity.value = exactMatch || '';
+    window.syncCustomDropdown?.(editInputCity);
+  }
 
   const statReportsEl = document.querySelector('#stat-reports-count');
   const statOpinionsEl = document.querySelector('#stat-opinions-count');
@@ -72,11 +131,46 @@
 
   // Edit Profile Modal Wiring
   if (editProfileBtn && editProfileDialog) {
+    editInputState?.addEventListener('change', () => {
+      populateCityDropdown(editInputState.value, '', { allowSavedExtra: false });
+      if (editProfileStatus) editProfileStatus.textContent = '';
+    });
+
+    editDetectLocBtn?.addEventListener('click', async () => {
+      if (!window.EbfkLocations?.detectCurrentLocation) return;
+      editDetectLocBtn.disabled = true;
+      if (editProfileStatus) {
+        editProfileStatus.textContent = 'Detecting your current location…';
+        editProfileStatus.style.color = '#86efac';
+      }
+      try {
+        const detected = await window.EbfkLocations.detectCurrentLocation();
+        populateStateDropdown(detected.state);
+        populateCityDropdown(editInputState?.value || detected.state, detected.city, { allowSavedExtra: true });
+        if (editProfileStatus) {
+          editProfileStatus.textContent = `Detected: ${editInputCity?.value || detected.city}, ${editInputState?.value || detected.state}`;
+          editProfileStatus.style.color = '#86efac';
+        }
+      } catch (err) {
+        if (editProfileStatus) {
+          editProfileStatus.textContent = err?.code === 1
+            ? 'Location permission denied. Please select your State & City manually.'
+            : (err?.message || 'Could not detect location automatically.');
+          editProfileStatus.style.color = '#ff6b6b';
+        }
+      } finally {
+        editDetectLocBtn.disabled = false;
+      }
+    });
+
     editProfileBtn.addEventListener('click', () => {
       pendingPhotoData = null;
       if (editInputName) editInputName.value = activeUserData?.name || '';
-      if (editInputCity) editInputCity.value = activeUserData?.city || '';
-      if (editInputState) editInputState.value = activeUserData?.state || '';
+      const rawCity = activeUserData?.city || '';
+      const rawState = activeUserData?.state || '';
+      const norm = window.EbfkLocations ? window.EbfkLocations.normalizeLocation(rawCity, rawState) : { city: rawCity, state: rawState };
+      populateStateDropdown(norm.state);
+      populateCityDropdown(editInputState?.value || '', norm.city, { allowSavedExtra: Boolean(norm.city) });
       if (editProfileStatus) editProfileStatus.textContent = '';
 
       const photo = activeUserData?.photo;
@@ -150,9 +244,13 @@
 
         try {
           const name = editInputName.value.trim();
-          const city = editInputCity.value.trim();
           const state = editInputState.value.trim();
+          const city = editInputCity.value.trim();
           const photo = pendingPhotoData || activeUserData?.photo;
+
+          if (!state || !city) {
+            throw new Error('Please select both your State and City.');
+          }
 
           const payload = { name, city, state };
           if (photo) payload.photo = photo;
@@ -168,38 +266,37 @@
             throw new Error(data.error || 'Failed to update profile.');
           }
 
+          const updatedAcct = data.account || { name, city, state, ...(photo ? { photo } : {}) };
           if (activeUserData) {
-            activeUserData.name = name;
-            activeUserData.city = city;
-            activeUserData.state = state;
-            if (photo) activeUserData.photo = photo;
+            activeUserData.name = updatedAcct.name || name;
+            activeUserData.city = updatedAcct.city || city;
+            activeUserData.state = updatedAcct.state || state;
+            if (updatedAcct.photo || photo) activeUserData.photo = updatedAcct.photo || photo;
           }
 
-          // Update localStorage
-          const sessionEmail = localStorage.getItem('ebfk-public:signed-in-email');
+          // Update sessionStorage / localStorage & global account cache
+          const sessionEmail = sessionStorage.getItem('ebfk-public:signed-in-email') || localStorage.getItem('ebfk-public:signed-in-email');
           if (sessionEmail) {
             const saved = JSON.parse(localStorage.getItem('ebfk-public:account:' + sessionEmail) || '{}');
-            saved.name = name;
-            saved.city = city;
-            saved.state = state;
+            saved.name = activeUserData?.name || name;
+            saved.city = activeUserData?.city || city;
+            saved.state = activeUserData?.state || state;
             if (photo) saved.photo = photo;
             localStorage.setItem('ebfk-public:account:' + sessionEmail, JSON.stringify(saved));
           }
+          window.syncCommunityAccountCache?.({
+            email: activeUserData?.email || sessionEmail || '',
+            name: activeUserData?.name || name,
+            city: activeUserData?.city || city,
+            state: activeUserData?.state || state,
+            ...(activeUserData?.photo ? { photo: activeUserData.photo } : {})
+          });
 
           // Update header / page UI
-          if (profileNameEl) profileNameEl.textContent = name;
-          if (profileLocationEl) {
-            profileLocationEl.innerHTML = `<i data-icon="location"></i> ${escapeHtml(city)}, ${escapeHtml(state)}`;
-            if (window.renderIcons) window.renderIcons(profileLocationEl);
-          }
-          if (photo && profileAvatarEl) {
-            profileAvatarEl.src = photo;
-            profileAvatarEl.hidden = false;
-            if (profileAvatarPlaceholder) profileAvatarPlaceholder.hidden = true;
-          }
+          renderUserProfile();
 
-          // Also trigger account sync event so header avatar updates
-          window.dispatchEvent(new CustomEvent('ebfk-account-change', { detail: { updated: true } }));
+          // Also trigger account sync event so header avatar & location listeners update
+          window.dispatchEvent(new CustomEvent('ebfk-account-change', { detail: { updated: true, fromProfilePage: true } }));
 
           if (editProfileStatus) {
             editProfileStatus.textContent = 'Profile updated successfully! ✓';
@@ -207,7 +304,7 @@
 
           setTimeout(() => {
             editProfileDialog.close();
-          }, 600);
+          }, 550);
         } catch (err) {
           if (editProfileStatus) {
             editProfileStatus.textContent = err.message || 'Error updating profile.';
@@ -229,6 +326,7 @@
       try {
         localStorage.removeItem('ebfk-public:signed-in-email');
         sessionStorage.removeItem('ebfk-public:signed-in-email');
+        sessionStorage.removeItem('ebfk-public:auto-loc-tried');
       } catch {}
       location.href = 'index.html';
     });
@@ -351,7 +449,15 @@
       // Delete Report Action
       deleteBtn.addEventListener('click', async () => {
         menu.open = false;
-        if (!confirm('Are you sure you want to delete this report?')) return;
+        const confirmed = typeof window.ebfkConfirm === 'function'
+          ? await window.ebfkConfirm({
+              title: 'Delete Report?',
+              message: 'Are you sure you want to delete this report? This action cannot be undone.',
+              confirmText: 'Delete Report',
+              danger: true
+            })
+          : confirm('Are you sure you want to delete this report?');
+        if (!confirmed) return;
         try {
           const res = await fetch('/api/reports/' + report.id, {
             method: 'DELETE',
@@ -361,8 +467,14 @@
             userReports = userReports.filter(r => r.id !== report.id);
             updateCounts();
             renderReports();
+            window.ebfkShowToast?.('Report deleted.');
+          } else {
+            const data = await res.json().catch(() => ({}));
+            window.ebfkShowToast?.(data.error || 'Could not delete this report.', 'error');
           }
-        } catch {}
+        } catch {
+          window.ebfkShowToast?.('Network error while deleting report.', 'error');
+        }
       });
 
       paneReportsList.appendChild(card);
@@ -507,7 +619,15 @@
       if (deleteResolvedBtn && menu) {
         deleteResolvedBtn.addEventListener('click', async () => {
           menu.open = false;
-          if (!confirm('Are you sure you want to delete this resolved report? It will be removed from your profile and the public Resolved feed.')) return;
+          const confirmed = typeof window.ebfkConfirm === 'function'
+            ? await window.ebfkConfirm({
+                title: 'Delete Resolved Report?',
+                message: 'Are you sure you want to delete this resolved report? It will be removed from your profile and the public Resolved feed.',
+                confirmText: 'Delete Report',
+                danger: true
+              })
+            : confirm('Are you sure you want to delete this resolved report? It will be removed from your profile and the public Resolved feed.');
+          if (!confirmed) return;
           deleteResolvedBtn.disabled = true;
           try {
             const res = await fetch('/api/reports/' + report.id, {
@@ -519,12 +639,21 @@
               updateCounts();
               renderResolved();
               window.dispatchEvent(new CustomEvent('ebfk-report-deleted', { detail: { id: report.id } }));
+              window.ebfkShowToast?.('Resolved report deleted.');
             } else {
               const data = await res.json().catch(() => ({}));
-              alert(data.error || 'Could not delete this resolved report.');
+              if (typeof window.ebfkShowToast === 'function') {
+                window.ebfkShowToast(data.error || 'Could not delete this resolved report.', 'error');
+              } else {
+                alert(data.error || 'Could not delete this resolved report.');
+              }
             }
           } catch {
-            alert('Network error while deleting report.');
+            if (typeof window.ebfkShowToast === 'function') {
+              window.ebfkShowToast('Network error while deleting report.', 'error');
+            } else {
+              alert('Network error while deleting report.');
+            }
           } finally {
             deleteResolvedBtn.disabled = false;
           }
@@ -555,8 +684,8 @@
       }
     } catch {}
 
-    // Fallback: Check localStorage session
-    const sessionEmail = localStorage.getItem('ebfk-public:signed-in-email');
+    // Fallback: Check sessionStorage / localStorage session
+    const sessionEmail = sessionStorage.getItem('ebfk-public:signed-in-email') || localStorage.getItem('ebfk-public:signed-in-email');
     if (sessionEmail) {
       const saved = JSON.parse(localStorage.getItem('ebfk-public:account:' + sessionEmail) || 'null');
       if (saved) {
@@ -564,8 +693,8 @@
           name: saved.name || 'Citizen User',
           email: sessionEmail,
           photo: saved.photo || '',
-          city: saved.city || 'Patna',
-          state: saved.state || 'Bihar'
+          city: saved.city || '',
+          state: saved.state || ''
         };
       }
     }
@@ -639,7 +768,7 @@
     if (profileNameEl) profileNameEl.textContent = activeUserData.name || 'Citizen User';
     if (profileEmailEl) profileEmailEl.textContent = activeUserData.email || '';
     if (profileLocationEl) {
-      const loc = [activeUserData.city, activeUserData.state].filter(Boolean).join(', ') || 'Patna, Bihar';
+      const loc = [activeUserData.city, activeUserData.state].filter(Boolean).join(', ') || 'Location not set — click Edit Profile';
       profileLocationEl.innerHTML = `<i data-icon="location"></i> ${escapeHtml(loc)}`;
       if (window.renderIcons) window.renderIcons(profileLocationEl);
     }
@@ -655,7 +784,33 @@
     }
   }
 
-  // Listen for resolution & reopen events from anywhere
+  // Listen for resolution, reopen, and account location/login events
+  window.addEventListener('ebfk-account-change', event => {
+    if (event.detail?.fromProfilePage) return;
+    const latest = window.getCommunityAccount?.();
+    if (event.detail?.newSignIn) {
+      loadProfile();
+      return;
+    }
+    if (latest) {
+      activeUserData = {
+        ...(activeUserData || {}),
+        name: latest.name || activeUserData?.name || 'Citizen User',
+        email: latest.email || activeUserData?.email || '',
+        photo: latest.photo || activeUserData?.photo || '',
+        city: latest.city ?? activeUserData?.city ?? '',
+        state: latest.state ?? activeUserData?.state ?? ''
+      };
+      renderUserProfile();
+      if (editProfileDialog?.open) {
+        const norm = window.EbfkLocations
+          ? window.EbfkLocations.normalizeLocation(activeUserData.city, activeUserData.state)
+          : { city: activeUserData.city, state: activeUserData.state };
+        populateStateDropdown(norm.state);
+        populateCityDropdown(editInputState?.value || '', norm.city, { allowSavedExtra: Boolean(norm.city) });
+      }
+    }
+  });
   window.addEventListener('ebfk-report-resolved', ({ detail }) => {
     if (detail?.id) {
       userReports = userReports.filter(r => r.id !== detail.id);
