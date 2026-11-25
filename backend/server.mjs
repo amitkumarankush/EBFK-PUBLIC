@@ -236,7 +236,8 @@ export async function handleRequest(req,res) {
         notifyReportChange();
         return json(res,200,{ok:true,report:updated});
       }
-      if (!await store.manage(id,account._id,{deleted:true,deletedAt:Date.now()})) {
+      const fromProfile = req.headers['x-ebfk-source'] === 'profile';
+      if (!await store.manage(id, account._id, {deleted:true,deletedAt:Date.now()}, {profileOnlyResolved: fromProfile})) {
         return json(res,404,{error:'Report unavailable.'});
       }
       notifyReportChange();

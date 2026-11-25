@@ -103,8 +103,15 @@ export function getReportStore() {
     return {
       async ping() { await db.command({ping:1}); },
       async exists(id) { return Boolean(await reports.findOne({_id:id,...visibleReport},{projection:{_id:1}})); },
-      async manage(id,accountId,changes) {
+      async manage(id, accountId, changes, { profileOnlyResolved = false } = {}) {
         return serialize(async () => {
+          const existing = await reports.findOne({_id:id, accountId, ...visibleReport}, {projection:{status:1}});
+          if (!existing) return false;
+          if (existing.status === 'resolved' && !profileOnlyResolved) {
+            const err = new Error('Resolved reports can only be deleted from your own profile.');
+            err.status = 403;
+            throw err;
+          }
           const result = await reports.updateOne({_id:id,accountId,...visibleReport},{$set:changes});
           return Boolean(result.matchedCount);
         });

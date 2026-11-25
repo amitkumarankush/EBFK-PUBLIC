@@ -529,3 +529,55 @@
   justify-content: flex-end;
   margin-top: 1rem;
 }
+
+/* 3-Dot Action Menu inside Profile Reports & Resolved Cards */
+.profile-page .live-report-menu { position: relative; z-index: 5; flex: none; }
+.profile-page .live-report-menu > summary {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  list-style: none;
+  border: 1px solid #1a4228;
+  border-radius: 50%;
+  background: #082113;
+  color: #8fa896;
+  cursor: pointer;
+}
+.profile-page .live-report-menu > summary:hover,
+.profile-page .live-report-menu[open] > summary {
+  border-color: #aef653;
+  background: #113824;
+  color: #aef653;
+  box-shadow: 0 0 10px #aef65325;
+}
+.profile-page .live-report-menu > summary::-webkit-details-marker { display: none; }
+.profile-page .live-report-menu > div {
+  position: absolute;
+  z-index: 25;
+  inset: calc(100% + .3rem) 0 auto auto;
+  width: max-content;
+  padding: .3rem;
+  border: 1px solid #428253;
+  border-radius: .5rem;
+  background: #0d2d1d;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+.profile-page .live-report-menu button {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  width: 100%;
+  border: 0;
+  border-radius: .3rem;
+  padding: .45rem .65rem;
+  background: transparent;
+  color: #f1ffe9;
+  text-align: start;
+  cursor: pointer;
+  font-size: .88rem;
+}
+.profile-page .live-report-menu button i { width: 1.05em; height: 1.05em; }
+.profile-page .live-report-menu button:hover,
+.profile-page .live-report-menu button:focus-visible { background: #183d28; }
+.profile-page .live-report-menu button:last-child { color: #ffb7ae; }

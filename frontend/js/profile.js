@@ -62,6 +62,14 @@
     });
   });
 
+  // Close open 3-dot report menus when clicking outside or opening another
+  document.addEventListener('click', (e) => {
+    const clickedMenu = e.target.closest('.live-report-menu');
+    document.querySelectorAll('.live-report-menu[open]').forEach((menu) => {
+      if (menu !== clickedMenu) menu.open = false;
+    });
+  });
+
   // Edit Profile Modal Wiring
   if (editProfileBtn && editProfileDialog) {
     editProfileBtn.addEventListener('click', () => {
@@ -345,7 +353,10 @@
         menu.open = false;
         if (!confirm('Are you sure you want to delete this report?')) return;
         try {
-          const res = await fetch('/api/reports/' + report.id, { method: 'DELETE' });
+          const res = await fetch('/api/reports/' + report.id, {
+            method: 'DELETE',
+            headers: { 'X-EBFK-Source': 'profile' }
+          });
           if (res.ok) {
             userReports = userReports.filter(r => r.id !== report.id);
             updateCounts();
@@ -420,6 +431,7 @@
     userResolved.forEach(report => {
       const card = document.createElement('article');
       card.className = 'resolved-card';
+      card.id = 'resolved-profile-' + report.id;
 
       const beforeImg = report.evidence?.[0]?.url || 'assets/images/landscape.jpg';
       const afterImg = report.resolvedData?.afterImage || report.evidence?.[1]?.url || beforeImg;
@@ -449,7 +461,15 @@
               <i data-icon="check-circle"></i>
               <h3>${escapeHtml(report.title)}</h3>
             </div>
-            <span class="resolved-status-pill"><i data-icon="check"></i> Resolved</span>
+            <div style="display:flex;align-items:center;gap:.45rem;flex:none;">
+              <span class="resolved-status-pill"><i data-icon="check"></i> Resolved</span>
+              <details class="live-report-menu">
+                <summary aria-label="Resolved report actions" title="Resolved report actions"><i data-icon="dots"></i></summary>
+                <div>
+                  <button type="button" class="action-delete-resolved" style="color:#ffb7ae;"><i data-icon="trash"></i> Delete report</button>
+                </div>
+              </details>
+            </div>
           </div>
 
           <div class="resolved-location-row">
@@ -481,6 +501,36 @@
       `;
 
       if (window.renderIcons) window.renderIcons(card);
+
+      const menu = card.querySelector('.live-report-menu');
+      const deleteResolvedBtn = card.querySelector('.action-delete-resolved');
+      if (deleteResolvedBtn && menu) {
+        deleteResolvedBtn.addEventListener('click', async () => {
+          menu.open = false;
+          if (!confirm('Are you sure you want to delete this resolved report? It will be removed from your profile and the public Resolved feed.')) return;
+          deleteResolvedBtn.disabled = true;
+          try {
+            const res = await fetch('/api/reports/' + report.id, {
+              method: 'DELETE',
+              headers: { 'X-EBFK-Source': 'profile' }
+            });
+            if (res.ok) {
+              userResolved = userResolved.filter(r => r.id !== report.id);
+              updateCounts();
+              renderResolved();
+              window.dispatchEvent(new CustomEvent('ebfk-report-deleted', { detail: { id: report.id } }));
+            } else {
+              const data = await res.json().catch(() => ({}));
+              alert(data.error || 'Could not delete this resolved report.');
+            }
+          } catch {
+            alert('Network error while deleting report.');
+          } finally {
+            deleteResolvedBtn.disabled = false;
+          }
+        });
+      }
+
       paneResolvedList.appendChild(card);
     });
   }
