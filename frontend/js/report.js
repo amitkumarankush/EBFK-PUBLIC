@@ -570,13 +570,17 @@ async function searchReportLocation(options = {}) {
     }
 
     async function fetchOverpassSubPlaces(center, mode, textQuery) {
+      const ovCtrl = new AbortController();
+      const abortOnParent = () => ovCtrl.abort();
+      request.signal.addEventListener('abort', abortOnParent, { once: true });
+      const timer = setTimeout(() => ovCtrl.abort(), 4000);
       try {
         const ql = mode === 'town'
-          ? `[out:json][timeout:5];(nwr(around:11000,${center.lat},${center.lon})["place"~"suburb|neighbourhood|quarter|locality|village|town"]["name"];node(around:8000,${center.lat},${center.lon})["railway"="station"]["name"];node(around:8000,${center.lat},${center.lon})["amenity"~"hospital|college|bus_station|marketplace"]["name"];);out center 30;`
-          : `[out:json][timeout:5];nwr(around:20000,${center.lat},${center.lon})["name"~"${textQuery.replace(/[^a-zA-Z0-9\s-]/g, '')}",i];out center 20;`;
+          ? `[out:json][timeout:4];(node(around:9000,${center.lat},${center.lon})["place"~"suburb|neighbourhood|quarter|locality|village|town"]["name"];node(around:7000,${center.lat},${center.lon})["railway"="station"]["name"];node(around:7000,${center.lat},${center.lon})["amenity"~"hospital|college|bus_station|marketplace"]["name"];);out 30;`
+          : `[out:json][timeout:4];node(around:15000,${center.lat},${center.lon})["name"~"${textQuery.replace(/[^a-zA-Z0-9\s-]/g, '')}",i];out 20;`;
         const resp = await fetch('https://overpass-api.de/api/interpreter', {
           method: 'POST',
-          signal: request.signal,
+          signal: ovCtrl.signal,
           headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
           body: 'data=' + encodeURIComponent(ql)
         });
@@ -607,7 +611,50 @@ async function searchReportLocation(options = {}) {
         return out;
       } catch {
         return [];
+      } finally {
+        clearTimeout(timer);
+        request.signal.removeEventListener('abort', abortOnParent);
       }
+    }
+
+    function renderSearchItems(allItems, { focusFirst = false, loadingMore = false } = {}) {
+      const seen = new Set();
+      const seenLabels = new Set();
+      const uniqueItems = allItems.filter(it => {
+        const coordKey = `${it.name.toLowerCase().trim()}|${it.position.lat.toFixed(4)},${it.position.lon.toFixed(4)}`;
+        const labelKey = String(it.label || '').toLowerCase().replace(/\s+/g, ' ').trim();
+        if (seen.has(coordKey) || (labelKey && seenLabels.has(labelKey))) return false;
+        seen.add(coordKey);
+        if (labelKey) seenLabels.add(labelKey);
+        return true;
+      });
+
+      locationResults.replaceChildren();
+      for (const it of uniqueItems.slice(0, 25)) {
+        const li = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.innerHTML = `<span aria-hidden="true" style="color:#aef653; flex:none;">📍</span> <span>${escapeHtml(it.label)}</span>`;
+        button.addEventListener('click', () => {
+          selectLocation(it.name, it.position, it.city, it.state);
+          clearLocationSearch();
+        });
+        li.append(button);
+        locationResults.append(li);
+      }
+
+      locationResults.hidden = !locationResults.childElementCount;
+      if (locationResults.childElementCount > 0) {
+        locationStatus.textContent = loadingMore
+          ? `${locationResults.childElementCount} locations found… checking more local spots…`
+          : `${locationResults.childElementCount} locations found in India. Scroll & tap to select.`;
+        if (focusFirst) {
+          locationResults.querySelector('button')?.focus();
+        }
+      } else if (!loadingMore) {
+        locationStatus.textContent = 'No matching Indian location found. Try adding a city or landmark.';
+      }
+      return uniqueItems.length;
     }
 
     const searchTasks = [
@@ -619,61 +666,41 @@ async function searchReportLocation(options = {}) {
       searchTasks.push(fetchPhotonPlaces(`${query} ${cityContext}`, 10));
     }
 
-    const settled = await Promise.allSettled(searchTasks);
+    let items = [];
+    let settledCount = 0;
+    let willEnrichSubPlaces = false;
+    await Promise.all(searchTasks.map(task =>
+      task.then(res => {
+        if (locationSearchRequest !== request || !res.length) return;
+        items.push(...res);
+        // Immediately show results as fast providers respond instead of blocking on slower APIs
+        renderSearchItems(items, { loadingMore: true });
+      }).catch(() => {}).finally(() => { settledCount++; })
+    ));
     if (locationSearchRequest !== request) return;
 
-    let items = settled.flatMap(r => r.status === 'fulfilled' ? r.value : []);
-
-    // If searching a town/city (e.g. "Jehanabad") or few local sub-places matched, enrich with real local neighborhoods/markets/stations via Overpass
+    // Enrich with real local neighborhoods/markets/stations (4s max timeout) without blocking earlier results
     const qLower = query.toLowerCase();
     const townSeed = items.find(it =>
       it.name.toLowerCase() === qLower ||
       it.city.toLowerCase() === qLower ||
       ['city', 'town', 'administrative', 'county', 'state_district'].includes(it.addresstype)
     );
-    if (query.length >= 3 && (townSeed || items.length < 10)) {
+    willEnrichSubPlaces = query.length >= 3 && Boolean(townSeed || items.length < 10);
+    if (willEnrichSubPlaces) {
+      if (items.length) {
+        renderSearchItems(items, { focusFirst: !isLive, loadingMore: true });
+      }
       const subPlaces = await fetchOverpassSubPlaces(
         townSeed ? townSeed.position : biasCoords,
         townSeed ? 'town' : 'local',
         townSeed ? (townSeed.city || townSeed.name) : query
       );
       if (locationSearchRequest !== request) return;
-      items.push(...subPlaces);
+      if (subPlaces.length) items.push(...subPlaces);
     }
 
-    // Prioritize scoped local matches first, then deduplicate while keeping nearby sub-places
-    const seen = new Set();
-    const uniqueItems = items.filter(it => {
-      const key = `${it.name.toLowerCase().trim()}|${it.position.lat.toFixed(4)},${it.position.lon.toFixed(4)}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-
-    locationResults.replaceChildren();
-
-    for (const it of uniqueItems.slice(0, 25)) {
-      const li = document.createElement('li');
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.innerHTML = `<span aria-hidden="true" style="color:#aef653; flex:none;">📍</span> <span>${escapeHtml(it.label)}</span>`;
-      button.addEventListener('click', () => {
-        selectLocation(it.name, it.position, it.city, it.state);
-        clearLocationSearch();
-      });
-      li.append(button);
-      locationResults.append(li);
-    }
-
-    locationResults.hidden = !locationResults.childElementCount;
-    if (locationResults.childElementCount > 0) {
-      locationStatus.textContent = `${locationResults.childElementCount} locations found in India. Scroll & tap to select.`;
-      if (!isLive) {
-        locationResults.querySelector('button')?.focus();
-      }
-    } else {
-      locationStatus.textContent = 'No matching Indian location found. Try adding a city or landmark.';
-    }
+    renderSearchItems(items, { focusFirst: !isLive && !willEnrichSubPlaces, loadingMore: false });
   } catch {
     if (locationSearchRequest === request) {
       locationStatus.textContent = 'Location search is unavailable. You can still set the pin on the map.';
