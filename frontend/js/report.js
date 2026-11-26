@@ -11,10 +11,18 @@ const photoLocationResult = document.querySelector('#photo-location-result');
 const photoGpsChecks = new WeakMap();
 let photoGpsRevision = 0;
 
+function photoMimeForCheck(file) {
+  const t = String(file?.type || '').toLowerCase();
+  if (t === 'image/jpeg' || t === 'image/jpg' || /\.jpe?g$/i.test(file?.name || '')) return 'image/jpeg';
+  if (t === 'video/mp4' || t === 'video/quicktime') return t;
+  return '';
+}
+
 function readPhotoGps(photo) {
   if (!photoGpsChecks.has(photo)) {
+    const contentType = photoMimeForCheck(photo) || 'image/jpeg';
     const check = fetch('/api/photo-location', {
-      method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: photo
+      method: 'POST', headers: { 'Content-Type': contentType }, body: photo
     }).then(async response => {
       if (!response.ok) throw new Error('Photo GPS unavailable.');
       return (await response.json()).gps;
@@ -37,7 +45,7 @@ function photoDistance(from, to) {
 
 async function updatePhotoGps() {
   const revision = ++photoGpsRevision;
-  const photos = reportFiles.filter(file => file.type === 'image/jpeg');
+  const photos = reportFiles.filter(file => Boolean(photoMimeForCheck(file)));
   if (!photos.length || !/^https?:$/.test(location.protocol)) {
     photoLocationResult.textContent = '';
     return;
@@ -48,7 +56,8 @@ async function updatePhotoGps() {
     if (revision !== photoGpsRevision) return;
     const coordinates = parseReportCoordinates(reportFields.coordinates.value.trim());
     if (!points.length) {
-      photoLocationResult.textContent = 'No readable GPS metadata found in the JPEG photos.';
+      photoLocationResult.textContent =
+        'No GPS tag found inside this photo file (mobile gallery photo-pickers, WhatsApp/compressed images, or Camera apps with Location off strip EXIF GPS) — your Step 3 map pin location will still be used.';
     } else if (!coordinates) {
       photoLocationResult.textContent = 'Photo GPS found. Set the report location to compare.';
     } else {
@@ -164,7 +173,9 @@ function centerReportMap(coordinates, zoom = 17) {
 }
 
 let pinMoveTimeout;
+let userInteractedWithLocation = false;
 function handleMovedPin(lat, lon) {
+  userInteractedWithLocation = true;
   confirmLocation.disabled = false;
   reportFields.coordinates.value = lat.toFixed(6) + ', ' + lon.toFixed(6);
   updatePhotoGps();
@@ -425,6 +436,7 @@ async function namePinnedLocation({ lat, lon, accuracy }) {
 }
 
 function selectLocation(label, coordinates, city, state) {
+  userInteractedWithLocation = true;
   clearLocationSearch();
   reportFields.location.value = label.slice(0, reportFields.location.maxLength);
   reportFields.coordinates.value = coordinates.lat.toFixed(6) + ', ' + coordinates.lon.toFixed(6);
@@ -471,75 +483,168 @@ async function searchReportLocation(options = {}) {
   locationSearchRequest = request;
   locationStatus.textContent = isLive ? 'Searching places in India…' : 'Searching for locations in India…';
   try {
-    let items = [];
+    const biasCoords = pendingMapView
+      || parseReportCoordinates(reportFields.coordinates.value.trim())
+      || { lat: initialMapCenter[0], lon: initialMapCenter[1] };
+    const cityContext = (reportFields.city.value || window.getCommunityAccount?.()?.city || '').trim();
+    const hasCityInQuery = Boolean(cityContext && query.toLowerCase().includes(cityContext.toLowerCase()));
 
-    // 1. Nominatim with strict countrycodes=in (highest accuracy for India addresses)
-    try {
+    async function fetchNominatimPlaces(qText, limit = 18) {
       const params = new URLSearchParams({
-        q: query,
-        countrycodes: 'in', // Strictly India!
+        q: qText,
+        countrycodes: 'in',
         format: 'json',
-        limit: '6',
+        dedupe: '0',
+        limit: String(limit),
         addressdetails: '1'
       });
       const resp = await fetch('https://nominatim.openstreetmap.org/search?' + params, {
         signal: request.signal,
         headers: { 'Accept-Language': 'en' }
       });
-      if (resp.ok) {
-        const nomData = await resp.json();
-        for (const item of (nomData || [])) {
-          const lat = parseFloat(item.lat);
-          const lon = parseFloat(item.lon);
-          const position = parseReportCoordinates(lat + ', ' + lon);
-          const addr = item.address || {};
-          const country = (addr.country || '').toLowerCase();
-          if (country && country !== 'india') continue; // Strictly India!
-
-          const city = addr.city || addr.town || addr.village || addr.county || '';
-          const state = addr.state || '';
-          const street = addr.road || addr.suburb || addr.neighbourhood || '';
-          const name = street || item.name || item.display_name?.split(',')[0];
-          if (position && item.display_name) {
-            items.push({ label: item.display_name, name, position, city, state });
-          }
+      if (!resp.ok) return [];
+      const nomData = await resp.json();
+      const out = [];
+      for (const item of (nomData || [])) {
+        const lat = parseFloat(item.lat);
+        const lon = parseFloat(item.lon);
+        const position = parseReportCoordinates(lat + ', ' + lon);
+        const addr = item.address || {};
+        const country = (addr.country || '').toLowerCase();
+        if (country && country !== 'india') continue;
+        const city = addr.city || addr.town || addr.village || addr.state_district || addr.county || '';
+        const state = addr.state || '';
+        const street = addr.road || addr.suburb || addr.neighbourhood || addr.quarter || '';
+        const name = street || item.name || item.display_name?.split(',')[0];
+        const norm = window.EbfkLocations?.normalizeLocation(city, state);
+        if (position && item.display_name) {
+          out.push({
+            label: item.display_name,
+            name,
+            position,
+            city: norm?.city || city,
+            state: norm?.state || state,
+            addresstype: item.addresstype || item.type || ''
+          });
         }
       }
-    } catch {}
-
-    // 2. Fallback to Photon if Nominatim returned fewer than 3 results, strictly filtering for India
-    if (items.length < 3) {
-      try {
-        const params = new URLSearchParams({ q: query, limit: '10' });
-        const response = await fetch('https://photon.komoot.io/api/?' + params, { signal: request.signal });
-        if (response.ok) {
-          const { features } = await response.json();
-          for (const feature of (features || [])) {
-            if (feature.geometry?.type !== 'Point') continue;
-            const countryCode = (feature.properties?.countrycode || '').toUpperCase();
-            const countryName = (feature.properties?.country || '').toLowerCase();
-            // Strictly exclude any result outside India!
-            if (countryCode !== 'IN' && countryName !== 'india') continue;
-
-            const [lon, lat] = feature.geometry.coordinates;
-            const position = parseReportCoordinates(lat + ', ' + lon);
-            const { name, street, housenumber, city, state, postcode, country } = feature.properties || {};
-            const address = [housenumber, street].filter(Boolean).join(' ');
-            const label = [...new Set([name, address, city, state, postcode, country].filter(Boolean))].join(', ');
-            if (position && label) {
-              items.push({ label, name: name || street || city || label, position, city: city || '', state: state || '' });
-            }
-          }
-        }
-      } catch {}
+      return out;
     }
 
+    async function fetchPhotonPlaces(qText, limit = 18) {
+      const params = new URLSearchParams({
+        q: qText,
+        limit: String(limit),
+        lang: 'en',
+        lat: String(biasCoords.lat),
+        lon: String(biasCoords.lon),
+        location_bias_scale: '0.35'
+      });
+      const response = await fetch('https://photon.komoot.io/api/?' + params, { signal: request.signal });
+      if (!response.ok) return [];
+      const { features } = await response.json();
+      const out = [];
+      for (const feature of (features || [])) {
+        if (feature.geometry?.type !== 'Point') continue;
+        const countryCode = (feature.properties?.countrycode || '').toUpperCase();
+        const countryName = (feature.properties?.country || '').toLowerCase();
+        if (countryCode !== 'IN' && countryName !== 'india') continue;
+        const [lon, lat] = feature.geometry.coordinates;
+        const position = parseReportCoordinates(lat + ', ' + lon);
+        const { name, street, housenumber, city, county, district, state, postcode, country } = feature.properties || {};
+        const resolvedCity = city || district || county || '';
+        const norm = window.EbfkLocations?.normalizeLocation(resolvedCity, state);
+        const address = [housenumber, street].filter(Boolean).join(' ');
+        const label = [...new Set([name, address, norm?.city || resolvedCity, norm?.state || state, postcode, country].filter(Boolean))].join(', ');
+        if (position && label) {
+          out.push({
+            label,
+            name: name || street || resolvedCity || label,
+            position,
+            city: norm?.city || resolvedCity || '',
+            state: norm?.state || state || ''
+          });
+        }
+      }
+      return out;
+    }
+
+    async function fetchOverpassSubPlaces(center, mode, textQuery) {
+      try {
+        const ql = mode === 'town'
+          ? `[out:json][timeout:5];(nwr(around:11000,${center.lat},${center.lon})["place"~"suburb|neighbourhood|quarter|locality|village|town"]["name"];node(around:8000,${center.lat},${center.lon})["railway"="station"]["name"];node(around:8000,${center.lat},${center.lon})["amenity"~"hospital|college|bus_station|marketplace"]["name"];);out center 30;`
+          : `[out:json][timeout:5];nwr(around:20000,${center.lat},${center.lon})["name"~"${textQuery.replace(/[^a-zA-Z0-9\s-]/g, '')}",i];out center 20;`;
+        const resp = await fetch('https://overpass-api.de/api/interpreter', {
+          method: 'POST',
+          signal: request.signal,
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          body: 'data=' + encodeURIComponent(ql)
+        });
+        if (!resp.ok) return [];
+        const data = await resp.json();
+        const out = [];
+        for (const el of (data.elements || [])) {
+          const lat = el.lat ?? el.center?.lat;
+          const lon = el.lon ?? el.center?.lon;
+          const name = el.tags?.name;
+          if (!name || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+          const position = parseReportCoordinates(lat + ', ' + lon);
+          if (!position) continue;
+          const fallbackTown = mode === 'town' ? (textQuery || cityContext) : (cityContext || textQuery);
+          const townHint = el.tags?.['addr:city'] || el.tags?.['addr:district'] || fallbackTown;
+          const norm = window.EbfkLocations?.normalizeLocation(townHint, reportFields.state.value || window.getCommunityAccount?.()?.state || '');
+          const kind = el.tags?.place || el.tags?.amenity || (el.tags?.railway ? 'Railway Station' : '') || el.tags?.highway || '';
+          const prettyKind = kind ? kind.replace(/_/g, ' ') : '';
+          const labelParts = [name, prettyKind && !name.toLowerCase().includes(prettyKind.toLowerCase()) ? `(${prettyKind})` : '', norm?.city || townHint, norm?.state].filter(Boolean);
+          out.push({
+            label: labelParts.join(', '),
+            name,
+            position,
+            city: norm?.city || townHint || '',
+            state: norm?.state || ''
+          });
+        }
+        return out;
+      } catch {
+        return [];
+      }
+    }
+
+    const searchTasks = [
+      fetchNominatimPlaces(query, 18),
+      fetchPhotonPlaces(query, 18)
+    ];
+    if (cityContext && !hasCityInQuery) {
+      searchTasks.push(fetchNominatimPlaces(`${query}, ${cityContext}`, 10));
+      searchTasks.push(fetchPhotonPlaces(`${query} ${cityContext}`, 10));
+    }
+
+    const settled = await Promise.allSettled(searchTasks);
     if (locationSearchRequest !== request) return;
 
-    // Deduplicate items by approximate position
+    let items = settled.flatMap(r => r.status === 'fulfilled' ? r.value : []);
+
+    // If searching a town/city (e.g. "Jehanabad") or few local sub-places matched, enrich with real local neighborhoods/markets/stations via Overpass
+    const qLower = query.toLowerCase();
+    const townSeed = items.find(it =>
+      it.name.toLowerCase() === qLower ||
+      it.city.toLowerCase() === qLower ||
+      ['city', 'town', 'administrative', 'county', 'state_district'].includes(it.addresstype)
+    );
+    if (query.length >= 3 && (townSeed || items.length < 10)) {
+      const subPlaces = await fetchOverpassSubPlaces(
+        townSeed ? townSeed.position : biasCoords,
+        townSeed ? 'town' : 'local',
+        townSeed ? (townSeed.city || townSeed.name) : query
+      );
+      if (locationSearchRequest !== request) return;
+      items.push(...subPlaces);
+    }
+
+    // Prioritize scoped local matches first, then deduplicate while keeping nearby sub-places
     const seen = new Set();
     const uniqueItems = items.filter(it => {
-      const key = `${it.position.lat.toFixed(3)},${it.position.lon.toFixed(3)}`;
+      const key = `${it.name.toLowerCase().trim()}|${it.position.lat.toFixed(4)},${it.position.lon.toFixed(4)}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -547,7 +652,7 @@ async function searchReportLocation(options = {}) {
 
     locationResults.replaceChildren();
 
-    for (const it of uniqueItems.slice(0, 6)) {
+    for (const it of uniqueItems.slice(0, 25)) {
       const li = document.createElement('li');
       const button = document.createElement('button');
       button.type = 'button';
@@ -562,7 +667,7 @@ async function searchReportLocation(options = {}) {
 
     locationResults.hidden = !locationResults.childElementCount;
     if (locationResults.childElementCount > 0) {
-      locationStatus.textContent = `${locationResults.childElementCount} locations found in India. Tap to select.`;
+      locationStatus.textContent = `${locationResults.childElementCount} locations found in India. Scroll & tap to select.`;
       if (!isLive) {
         locationResults.querySelector('button')?.focus();
       }
@@ -581,6 +686,7 @@ async function searchReportLocation(options = {}) {
 searchLocation.addEventListener('click', () => searchReportLocation({ isLive: false }));
 
 reportFields.location.addEventListener('input', () => {
+  userInteractedWithLocation = true;
   clearTimeout(locationSearchDebounce);
   const query = reportFields.location.value.trim();
   if (query.length < 2) {
@@ -695,6 +801,9 @@ function applyCurrentPosition(coords) {
 
   confirmLocation.disabled = false;
   namePinnedLocation({ lat, lon, accuracy });
+  if (accuracy < 5000) {
+    window.maybeSyncProfileFromCoords?.(lat, lon);
+  }
 }
 
 function handleLocationError(error) {
@@ -719,7 +828,73 @@ function handleLocationError(error) {
   locationStatus.textContent = message;
 }
 
+function requestLiveLocation({ onSuccess, onError, highAccuracyTimeout = 10000 } = {}) {
+  if (!navigator.geolocation) {
+    onError?.({ code: 'UNSUPPORTED', message: 'Geolocation is not supported by your browser.' });
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    pos => onSuccess?.(pos),
+    error => {
+      if (error && (error.code === 3 || error.code === 2)) {
+        navigator.geolocation.getCurrentPosition(
+          fallbackPos => onSuccess?.(fallbackPos),
+          fallbackErr => onError?.(fallbackErr),
+          { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 }
+        );
+      } else {
+        onError?.(error);
+      }
+    },
+    { enableHighAccuracy: true, timeout: highAccuracyTimeout, maximumAge: 30000 }
+  );
+}
+
+async function centerOnProfileCityFallback() {
+  if (userInteractedWithLocation || reportFields.coordinates.value.trim()) return;
+  const account = window.getCommunityAccount?.();
+  const city = (account?.city || reportFields.city.value || '').trim();
+  const state = (account?.state || reportFields.state.value || '').trim();
+  if (!city) return;
+  try {
+    const q = [city, state, 'India'].filter(Boolean).join(', ');
+    const resp = await fetch('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({
+      q, countrycodes: 'in', format: 'json', limit: '1'
+    }), { headers: { 'Accept-Language': 'en' } });
+    if (!resp.ok || userInteractedWithLocation) return;
+    const rows = await resp.json();
+    const lat = parseFloat(rows?.[0]?.lat);
+    const lon = parseFloat(rows?.[0]?.lon);
+    if (Number.isFinite(lat) && Number.isFinite(lon) && !userInteractedWithLocation) {
+      centerReportMap({ lat, lon }, 14);
+      locationStatus.textContent = `Map centered near ${city}${state ? ', ' + state : ''}. Drag pin or tap 📍 for exact GPS.`;
+    }
+  } catch {}
+}
+
+function autoLocateReportOnOpen() {
+  if (userInteractedWithLocation || reportFields.coordinates.value.trim()) return;
+  if (!navigator.geolocation) {
+    centerOnProfileCityFallback();
+    return;
+  }
+  locationStatus.textContent = 'Detecting your live location for the map…';
+  requestLiveLocation({
+    highAccuracyTimeout: 7500,
+    onSuccess(pos) {
+      if (userInteractedWithLocation || reportFields.coordinates.value.trim()) return;
+      applyCurrentPosition(pos.coords);
+    },
+    onError() {
+      if (userInteractedWithLocation) return;
+      locationStatus.textContent = 'Allow location or search your street/area above to pin the problem.';
+      centerOnProfileCityFallback();
+    }
+  });
+}
+
 locateButton.addEventListener('click', () => {
+  userInteractedWithLocation = true;
   if (!navigator.geolocation) {
     locationStatus.textContent = 'Geolocation is not supported by your browser. Enter coordinates under Edit Location.';
     return;
@@ -729,34 +904,17 @@ locateButton.addEventListener('click', () => {
   locateButton.classList.add('is-locating');
   locationStatus.textContent = 'Detecting current location via GPS / Wi-Fi…';
 
-  // Step 1: Attempt high accuracy (GPS / Wi-Fi triangulation)
-  navigator.geolocation.getCurrentPosition(
-    position => {
+  requestLiveLocation({
+    highAccuracyTimeout: 10000,
+    onSuccess(position) {
       locateButton.disabled = false;
       locateButton.classList.remove('is-locating');
       applyCurrentPosition(position.coords);
     },
-    error => {
-      // Step 2: Fallback to network/cell location if high accuracy timed out or failed
-      if (error && (error.code === 3 || error.code === 2)) {
-        locationStatus.textContent = 'GPS signal took too long. Retrying with network/Wi-Fi positioning…';
-        navigator.geolocation.getCurrentPosition(
-          fallbackPos => {
-            locateButton.disabled = false;
-            locateButton.classList.remove('is-locating');
-            applyCurrentPosition(fallbackPos.coords);
-          },
-          fallbackErr => {
-            handleLocationError(fallbackErr);
-          },
-          { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 }
-        );
-      } else {
-        handleLocationError(error);
-      }
-    },
-    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-  );
+    onError(error) {
+      handleLocationError(error);
+    }
+  });
 });
 
 function renderTags() {
@@ -951,4 +1109,5 @@ document.addEventListener('DOMContentLoaded', () => {
   updateDescriptionCount();
   renderTags();
   syncProfileLocationToReport();
+  autoLocateReportOnOpen();
 });

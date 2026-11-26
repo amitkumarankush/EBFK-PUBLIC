@@ -216,7 +216,11 @@ export async function handleRequest(req,res) {
       });
     }
     if (req.method === 'POST' && path === '/api/photo-location') {
-      if (req.headers['content-type'] !== 'image/jpeg') return json(res,415,{error:'Choose a JPEG photo to check its GPS metadata.'});
+      const rawType = (req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+      const mediaType = rawType === 'image/jpg' ? 'image/jpeg' : rawType;
+      if (!['image/jpeg', 'video/mp4', 'video/quicktime'].includes(mediaType)) {
+        return json(res,415,{error:'Choose a JPEG photo or MP4/MOV video to check its GPS metadata.'});
+      }
       const chunks = [];
       let bytes = 0;
       for await (const chunk of req) {
@@ -224,7 +228,7 @@ export async function handleRequest(req,res) {
         if (bytes > 50 * 1024 * 1024) return json(res,413,{error:'Photo exceeds 50 MB.'});
         chunks.push(chunk);
       }
-      const photo = {type:'image/jpeg',content:Buffer.concat(chunks)};
+      const photo = {type:mediaType,content:Buffer.concat(chunks)};
       const lat = Number(url.searchParams.get('lat'));
       const lon = Number(url.searchParams.get('lon'));
       const coordinates = url.searchParams.has('lat') && url.searchParams.has('lon') &&

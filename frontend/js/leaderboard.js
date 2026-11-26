@@ -51,6 +51,29 @@ let rankCity = '';
 let rankState = '';
 const areaKey = value => String(value ?? '').trim().toLowerCase().replaceAll('&', 'and').replace(/\s+/g, ' ');
 
+function canonicalStateName(rawState) {
+  const trimmed = String(rawState ?? '').trim();
+  if (!trimmed) return '';
+  return window.EbfkLocations?.resolveState(trimmed) || trimmed;
+}
+
+function canonicalCityName(rawCity, rawState) {
+  const trimmed = String(rawCity ?? '').trim();
+  if (!trimmed) return '';
+  const norm = window.EbfkLocations?.normalizeLocation(trimmed, rawState);
+  return norm?.city || trimmed;
+}
+
+function cityBelongsToDifferentState(cityName, stateName) {
+  if (!window.EbfkLocations || !cityName || !stateName) return false;
+  const canonicalState = canonicalStateName(stateName);
+  const canonicalCity = canonicalCityName(cityName, canonicalState);
+  const citiesInState = window.EbfkLocations.getCities(canonicalState);
+  if (citiesInState.some(c => areaKey(c) === areaKey(canonicalCity))) return false;
+  const otherState = window.EbfkLocations.findStateForCity(canonicalCity);
+  return Boolean(otherState && areaKey(otherState) !== areaKey(canonicalState));
+}
+
 function readFallbackProfile() {
   const acct = window.getCommunityAccount?.();
   if (acct) return acct;
@@ -92,15 +115,15 @@ function setFilterOptions(select, values, allLabel) {
 
 function syncLocationDropdowns() {
   const allCombined = [...savedReports, ...savedResolvedReports];
-  setFilterOptions(rankStateFilter, allCombined.map(r => r.state), 'All states');
-  const selectedStateKey = areaKey(rankStateFilter?.value);
+  setFilterOptions(rankStateFilter, allCombined.map(r => canonicalStateName(r.state)), 'All states');
+  const selectedStateKey = areaKey(canonicalStateName(rankStateFilter?.value));
   const cityPool = allCombined
-    .filter(r => !selectedStateKey || areaKey(r.state) === selectedStateKey)
-    .map(r => r.city);
+    .filter(r => !selectedStateKey || (areaKey(canonicalStateName(r.state)) === selectedStateKey && !cityBelongsToDifferentState(r.city, selectedStateKey)))
+    .map(r => canonicalCityName(r.city, r.state));
   setFilterOptions(rankCityFilter, cityPool, 'All cities');
 }
 
-function summarizeRankRegions(reports, byState) {
+function summarizeRankRegions(reports, byState, expectedState = '') {
   const groups = new Map();
   const add = name => {
     const key = areaKey(name);
@@ -108,8 +131,13 @@ function summarizeRankRegions(reports, byState) {
     return groups.get(key);
   };
   for (const report of reports) {
-    const name = (byState ? report.state : report.city)?.trim();
+    const cleanState = canonicalStateName(report.state);
+    const name = byState ? cleanState : canonicalCityName(report.city, cleanState);
     if (!name) continue;
+    if (!byState && expectedState) {
+      if (areaKey(cleanState) !== areaKey(expectedState)) continue;
+      if (cityBelongsToDifferentState(name, expectedState)) continue;
+    }
     const group = add(name);
     group.total++;
     if (report.risk === 'Critical') {
@@ -128,12 +156,13 @@ function renderRankRegions(reports) {
   const selectedCity = rankCityFilter?.value || '';
   panel.hidden = rankArea === 'city' || Boolean(selectedCity) || reportLoadFailed;
   if (panel.hidden) return;
-  const activeState = rankStateFilter?.value || rankState;
-  const byState = rankArea === 'india' && !activeState;
+  const chosenState = canonicalStateName(rankStateFilter?.value || '');
+  const activeState = chosenState || (rankArea !== 'india' ? canonicalStateName(rankState) : '');
+  const byState = !activeState;
   document.querySelector('#rank-regions-title').textContent = byState
     ? 'States and territories by critical reports'
     : 'Cities in ' + activeState + ' by critical reports';
-  const rows = summarizeRankRegions(reports, byState);
+  const rows = summarizeRankRegions(reports, byState, activeState);
   list.replaceChildren(...rows.map(group => {
     const item = document.createElement('li');
     const name = document.createElement('strong');
@@ -146,19 +175,23 @@ function renderRankRegions(reports) {
     item.append(name, detail);
     return item;
   }));
-  if (!rows.length) list.textContent = 'No city reports yet.';
+  if (!rows.length) list.textContent = byState ? 'No state reports yet.' : `No city reports in ${activeState} yet.`;
 }
 
 function matchesRankFilters(report) {
-  const city = areaKey(report.city);
-  const state = areaKey(report.state);
+  const cleanState = canonicalStateName(report.state);
+  const cleanCity = canonicalCityName(report.city, cleanState);
+  const city = areaKey(cleanCity);
+  const state = areaKey(cleanState);
+  const targetState = areaKey(canonicalStateName(rankState));
+  const targetCity = areaKey(canonicalCityName(rankCity, rankState));
   if (rankArea === 'state') {
-    if (!rankState || state !== areaKey(rankState)) return false;
+    if (!targetState || state !== targetState) return false;
   } else if (rankArea === 'city') {
-    if (!rankCity || city !== areaKey(rankCity) || (rankState && state && state !== areaKey(rankState))) return false;
+    if (!targetCity || city !== targetCity || (targetState && state && state !== targetState)) return false;
   }
-  const chosenState = areaKey(rankStateFilter?.value);
-  const chosenCity = areaKey(rankCityFilter?.value);
+  const chosenState = areaKey(canonicalStateName(rankStateFilter?.value));
+  const chosenCity = areaKey(canonicalCityName(rankCityFilter?.value, rankStateFilter?.value || cleanState));
   if (chosenState && state !== chosenState) return false;
   if (chosenCity && city !== chosenCity) return false;
   return true;

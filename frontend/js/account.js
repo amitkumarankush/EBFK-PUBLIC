@@ -246,35 +246,101 @@ confirmDialog?.addEventListener('close', () => {
 });
 
 let locationDetectInFlight = null;
+const TRAVEL_SYNC_MIN_MS = 10 * 60 * 1000;
 
-async function detectAndSaveLocation({ reason = 'login' } = {}) {
+function geoSyncMetaKey(email) {
+  return 'ebfk-public:geo-sync-meta:' + String(email || '').toLowerCase();
+}
+
+function readGeoSyncMeta(email) {
+  try {
+    return JSON.parse(localStorage.getItem(geoSyncMetaKey(email)) || 'null');
+  } catch {
+    return null;
+  }
+}
+
+function writeGeoSyncMeta(email, meta) {
+  try {
+    if (email) localStorage.setItem(geoSyncMetaKey(email), JSON.stringify(meta));
+  } catch {}
+}
+
+function geoDistanceKm(lat1, lon1, lat2, lon2) {
+  if (![lat1, lon1, lat2, lon2].every(Number.isFinite)) return Infinity;
+  const rad = d => d * Math.PI / 180;
+  const a = Math.sin(rad(lat2 - lat1) / 2) ** 2
+    + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lon2 - lon1) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(Math.min(1, a)));
+}
+
+async function applyDetectedProfileLocation({ lat, lon, city, state, reason = 'login', silent = false }) {
+  const current = communityAccount;
+  if (!current) return null;
+  const normalized = window.EbfkLocations
+    ? window.EbfkLocations.normalizeLocation(city, state)
+    : { city, state };
+  const nextCity = normalized.city || city;
+  const nextState = normalized.state || state;
+  if (!nextCity || !nextState) return null;
+
+  const prevMeta = readGeoSyncMeta(current.email);
+  const sameProfile =
+    (current.city || '').trim().toLowerCase() === nextCity.toLowerCase() &&
+    (current.state || '').trim().toLowerCase() === nextState.toLowerCase();
+
+  if (reason === 'auto-travel' && prevMeta && current.city?.trim() && current.state?.trim()) {
+    const movedKm = geoDistanceKm(prevMeta.lat, prevMeta.lon, lat, lon);
+    const gpsCityChanged =
+      (prevMeta.city || '').toLowerCase() !== nextCity.toLowerCase() ||
+      (prevMeta.state || '').toLowerCase() !== nextState.toLowerCase();
+    // Respect manual Edit Profile correction while stationary within 3km of same GPS spot;
+    // update automatically once the user physically travels (>= 3km) or enters a new GPS city.
+    if (!gpsCityChanged && movedKm < 3) {
+      writeGeoSyncMeta(current.email, { city: nextCity, state: nextState, lat, lon, ts: Date.now() });
+      return current;
+    }
+  }
+
+  writeGeoSyncMeta(current.email, { city: nextCity, state: nextState, lat, lon, ts: Date.now() });
+  if (sameProfile) return current;
+
+  const { account } = await requestCommunity('account/profile', {
+    name: current.name || 'Citizen User',
+    city: nextCity,
+    state: nextState
+  });
+  setCommunityAccount(account);
+  ebfkShowToast(`📍 Location updated: ${account.city}, ${account.state}`, 'info', 4200);
+  return account;
+}
+
+async function detectAndSaveLocation({ reason = 'login', silent = false } = {}) {
   if (locationDetectInFlight) return locationDetectInFlight;
   if (!window.EbfkLocations?.detectCurrentLocation || !isSignedIn()) return null;
 
   const targetEmail = communityAccount?.email || signedInEmail;
   locationDetectInFlight = (async () => {
-    ebfkShowToast('📍 Requesting location permission to set your city & state…', 'info', 4500);
+    if (!silent) {
+      ebfkShowToast('📍 Requesting location permission to set your city & state…', 'info', 4500);
+    }
     try {
       const detected = await window.EbfkLocations.detectCurrentLocation();
       const current = communityAccount;
       if (!current || (targetEmail && current.email !== targetEmail)) return null;
 
-      const normalized = window.EbfkLocations.normalizeLocation(detected.city, detected.state);
-      const city = normalized.city || detected.city;
-      const state = normalized.state || detected.state;
-      if (!city || !state) {
-        throw new Error('Could not detect city and state from your location.');
-      }
-
-      const { account } = await requestCommunity('account/profile', {
-        name: current.name || 'Citizen User',
-        city,
-        state
+      const updated = await applyDetectedProfileLocation({
+        lat: detected.lat,
+        lon: detected.lon,
+        city: detected.city,
+        state: detected.state,
+        reason,
+        silent
       });
-      setCommunityAccount(account);
-      ebfkShowToast(`📍 Profile location set to ${account.city}, ${account.state}`, 'info', 4200);
-      return account;
+      if (!updated) throw new Error('Could not detect city and state from your location.');
+      return updated;
     } catch (err) {
+      if (silent) return null;
       const current = communityAccount;
       const hasSaved = Boolean(current?.city?.trim() && current?.state?.trim());
       if (err && err.code === 1) {
@@ -308,6 +374,35 @@ async function detectAndSaveLocation({ reason = 'login' } = {}) {
   return locationDetectInFlight;
 }
 window.detectAndSaveLocation = detectAndSaveLocation;
+
+async function maybeSyncProfileFromCoords(lat, lon) {
+  if (!isSignedIn() || !communityAccount || !window.EbfkLocations?.reverseGeocode) return null;
+  const meta = readGeoSyncMeta(communityAccount.email);
+  if (meta && geoDistanceKm(meta.lat, meta.lon, lat, lon) < 2 && Date.now() - (meta.ts || 0) < TRAVEL_SYNC_MIN_MS) {
+    return null;
+  }
+  try {
+    const geo = await window.EbfkLocations.reverseGeocode(lat, lon);
+    if (geo?.city && geo?.state) {
+      return await applyDetectedProfileLocation({
+        lat, lon, city: geo.city, state: geo.state, reason: 'auto-travel', silent: true
+      });
+    }
+  } catch {}
+  return null;
+}
+window.maybeSyncProfileFromCoords = maybeSyncProfileFromCoords;
+
+async function maybeAutoRefreshTravelLocation(force = false) {
+  if (!isSignedIn() || !communityAccount || !window.EbfkLocations?.detectCurrentLocation) return;
+  const meta = readGeoSyncMeta(communityAccount.email);
+  if (!force && meta && Date.now() - (meta.ts || 0) < TRAVEL_SYNC_MIN_MS) return;
+  try {
+    const perm = await navigator.permissions?.query({ name: 'geolocation' });
+    if (perm?.state !== 'granted') return;
+    await detectAndSaveLocation({ reason: 'auto-travel', silent: true });
+  } catch {}
+}
 
 async function finishGoogleSignIn({credential}) {
   googleAuthStatus.textContent = 'Verifying your Google account…';
@@ -472,10 +567,13 @@ if (/^https?:$/.test(location.protocol)) {
       } catch {
         detectAndSaveLocation({ reason: 'incomplete' });
       }
+    } else if (account) {
+      maybeAutoRefreshTravelLocation();
     }
   }).catch(() => {});
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && !communityAccount) renderGoogleEntry();
+    else if (!document.hidden && communityAccount) maybeAutoRefreshTravelLocation();
   });
 } else if (googleAuthStatus) {
   googleAuthStatus.textContent = 'Open the site through the project server to sign in.';
