@@ -291,3 +291,10 @@
 }
 #photo-location-result { margin: .35rem 0 0; color: var(--muted-dark-surface, #c8dfce); font-size: .85rem; }
 #photo-location-result:empty { display: none; }
+.report-custom-category {
+  margin-top: .65rem;
+  padding-top: .6rem;
+  border-top: 1px solid #23552d;
+}
+.report-custom-category .report-label { margin-top: 0; font-weight: 700; color: #e2ffd0; }
+.report-custom-category .report-label b { color: #ff472f; }

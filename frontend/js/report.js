@@ -99,10 +99,45 @@ let reportFiles = [];
 let previewUrls = [];
 let reportTags = ['Pothole', 'RoadSafety', 'Traffic'];
 
+const customCategoryWrap = document.querySelector('#custom-category-wrap');
+const customCategoryInput = document.querySelector('#custom-category-input');
+
+function syncCustomCategoryField({ focus = false } = {}) {
+  const isOther = reportFields.category?.value === 'Other';
+  if (customCategoryWrap) customCategoryWrap.hidden = !isOther;
+  if (customCategoryInput) {
+    customCategoryInput.required = isOther;
+    if (!isOther) customCategoryInput.value = '';
+    else if (focus) customCategoryInput.focus();
+  }
+}
+
+reportForm?.addEventListener('change', ev => {
+  if (ev.target?.name === 'category') syncCustomCategoryField({ focus: true });
+});
+
+reportForm?.addEventListener('reset', () => {
+  queueMicrotask(() => syncCustomCategoryField());
+});
+
+syncCustomCategoryField();
+
 function openReportForm(category) {
   if (!category) return;
   const mapped = { Environment: 'Air pollution', 'Water pollution': 'Water', 'Noise pollution': 'Other' };
-  reportFields.category.value = mapped[category] ?? category;
+  const resolved = mapped[category] ?? category;
+  const radio = [...reportForm.querySelectorAll('input[name="category"]')].find(el => el.value === resolved);
+  if (radio) {
+    reportFields.category.value = resolved;
+    syncCustomCategoryField({ focus: resolved === 'Other' });
+    if (resolved === 'Other' && category !== 'Other' && customCategoryInput) {
+      customCategoryInput.value = String(category).trim();
+    }
+  } else {
+    reportFields.category.value = 'Other';
+    syncCustomCategoryField({ focus: true });
+    if (customCategoryInput) customCategoryInput.value = String(resolved).trim();
+  }
 }
 
 function updateDescriptionCount() {
@@ -1053,6 +1088,13 @@ reportForm.addEventListener('submit', async event => {
     reportFields.coordinates.focus();
     return;
   }
+  const selectedCategory = reportFields.category.value;
+  const customCategory = (customCategoryInput?.value || '').trim();
+  if (selectedCategory === 'Other' && !customCategory) {
+    reportStatus.textContent = 'Write your custom category before submitting.';
+    customCategoryInput?.focus();
+    return;
+  }
   if (!reportFiles.length) {
     mediaError.textContent = 'Add your own photo or video before submitting.';
     reportMedia.focus();
@@ -1060,7 +1102,7 @@ reportForm.addEventListener('submit', async event => {
   }
   addTag();
 
-  const category = reportFields.category.value;
+  const category = selectedCategory === 'Other' ? customCategory : selectedCategory;
   const record = {
     title, description, location, city, state, coordinates,
     category: ['Waterlogging', 'Sewer / Drainage'].includes(category) ? 'Water' : category,
@@ -1077,6 +1119,7 @@ reportForm.addEventListener('submit', async event => {
   try {
     const publication = await saveSharedReport(record);
     reportForm.reset();
+    syncCustomCategoryField();
     clearLocationSearch();
     reportFields.title.value = '';
     reportFields.description.value = '';

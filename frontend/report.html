@@ -37,6 +37,12 @@
             <label><input type="radio" name="category" value="Air pollution"><span class="choice-symbol" aria-hidden="true">≋</span><strong>Air Pollution</strong><small>(Smoke / Dust)</small></label>
             <label><input type="radio" name="category" value="Other"><i data-icon="grid"></i><strong>Other</strong><small>(Write Custom)</small></label>
           </div>
+          <div id="custom-category-wrap" class="report-custom-category" hidden>
+            <label class="report-label" for="custom-category-input">
+              Write Custom Category <b>*</b>
+              <input type="text" id="custom-category-input" name="customCategory" maxlength="80" placeholder="e.g. Noise Pollution, Stray Animals, Broken Footpath" autocomplete="off">
+            </label>
+          </div>
         </fieldset>
         <fieldset class="report-card">
           <legend class="report-sr">Add Details</legend>

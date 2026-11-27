@@ -372,6 +372,11 @@
             </div>
           </div>
 
+          <div class="resolve-field-group" id="edit-report-custom-category-wrap" hidden style="display:none;">
+            <label for="edit-report-custom-category-input" class="resolve-field-label"><strong>Custom Category *</strong></label>
+            <input type="text" id="edit-report-custom-category-input" name="customCategory" class="resolve-input" maxlength="80" placeholder="Write custom category">
+          </div>
+
           <div class="resolve-field-group">
             <label class="resolve-field-label"><strong>Photos *</strong></label>
             <div id="edit-report-photos-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(95px,1fr));gap:.55rem;margin-bottom:.5rem;"></div>
@@ -479,16 +484,43 @@
       }
     });
 
+    const customCatWrap = editReportDialog.querySelector('#edit-report-custom-category-wrap');
+    const customCatInput = editReportDialog.querySelector('#edit-report-custom-category-input');
+
+    function syncEditCustomCategory({ focus = false } = {}) {
+      const isOther = form.elements.category?.value === 'Other';
+      if (customCatWrap) {
+        customCatWrap.hidden = !isOther;
+        customCatWrap.style.display = isOther ? '' : 'none';
+      }
+      if (customCatInput) {
+        customCatInput.required = isOther;
+        if (!isOther) customCatInput.value = '';
+        else if (focus) customCatInput.focus();
+      }
+    }
+
+    form.elements.category?.addEventListener('change', () => syncEditCustomCategory({ focus: true }));
+    editReportDialog._syncCustomCategory = syncEditCustomCategory;
+
     form.addEventListener('submit', async ev => {
       ev.preventDefault();
       if (!editingReport || saveBtn.disabled) return;
       const title = form.elements.title.value.trim();
       const description = form.elements.description.value.trim();
-      const category = form.elements.category.value;
+      const selectedCategory = form.elements.category.value;
+      const customCategory = (customCatInput?.value || '').trim();
+      const category = selectedCategory === 'Other' ? customCategory : selectedCategory;
       const location = form.elements.location.value.trim();
 
       if (!title || !description) {
         statusMsg.textContent = 'Title and description are required.';
+        return;
+      }
+      if (selectedCategory === 'Other' && !customCategory) {
+        statusMsg.style.color = '#ff6b6b';
+        statusMsg.textContent = 'Please enter a custom category.';
+        customCatInput?.focus();
         return;
       }
       if (keptUrls.length === 0 && pendingNewPhotos.length === 0) {
@@ -558,11 +590,18 @@
     form.elements.title.value = report.title || '';
     form.elements.description.value = report.description || '';
     const catSelect = form.elements.category;
+    const customCatInput = form.querySelector('#edit-report-custom-category-input');
     if (catSelect) {
       const hasOption = [...catSelect.options].some(o => o.value === report.category);
-      if (hasOption) catSelect.value = report.category;
-      else catSelect.value = 'Other';
+      if (hasOption && report.category !== 'Other') {
+        catSelect.value = report.category;
+        if (customCatInput) customCatInput.value = '';
+      } else {
+        catSelect.value = 'Other';
+        if (customCatInput) customCatInput.value = report.category && report.category !== 'Other' ? report.category : '';
+      }
     }
+    dialog._syncCustomCategory?.();
     form.elements.location.value = report.location || '';
     statusMsg.textContent = '';
 
