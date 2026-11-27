@@ -15,9 +15,20 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../frontend');
 
 function loadLocalEnvFiles() {
   const repoRoot = resolve(root, '..');
-  for (const name of ['.env', '.env.local', '.vnv']) {
+  const candidateFiles = [
+    resolve(repoRoot, '.env'),
+    resolve(repoRoot, '.env.local'),
+    resolve(repoRoot, '.env.production'),
+    resolve(repoRoot, '.vnv'),
+    resolve(repoRoot, 'backend/.env'),
+    resolve(repoRoot, 'backend/.vnv'),
+    '/etc/secrets/.env',
+    '/etc/secrets/.env.local',
+    '/etc/secrets/.vnv'
+  ];
+  for (const filePath of candidateFiles) {
     try {
-      const content = readFileSync(resolve(repoRoot, name), 'utf8');
+      const content = readFileSync(filePath, 'utf8');
       for (const rawLine of content.split(/\r?\n/)) {
         const line = rawLine.trim();
         if (!line || line.startsWith('#')) continue;
@@ -197,22 +208,41 @@ export async function handleRequest(req,res) {
       }
     }
     if (req.method === 'GET' && path === '/api/maps-config') {
-      const candidates = [
+      const explicitCandidates = [
         process.env.GOOGLE_MAPS_API_KEY,
+        process.env.GOOGLE_MAPS_KEY,
         process.env.GOOGLE_MAP_API_KEY,
-        process.env.GOOGLE_API_KEY,
+        process.env.GOOGLE_MAP_KEY,
+        process.env.GMAPS_API_KEY,
+        process.env.GMAPS_KEY,
         process.env.MAPS_API_KEY,
+        process.env.MAP_API_KEY,
+        process.env.GOOGLE_API_KEY,
         process.env.VITE_GOOGLE_MAPS_API_KEY,
-        process.env.PUBLIC_GOOGLE_MAPS_API_KEY
-      ].map(v => (v ?? '').trim()).filter(Boolean);
-      const validKey = candidates.find(v => !/^GOCSPX-/i.test(v) && !/\.apps\.googleusercontent\.com$/i.test(v)) || '';
+        process.env.PUBLIC_GOOGLE_MAPS_API_KEY,
+        process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY,
+        process.env.REACT_APP_GOOGLE_MAPS_API_KEY
+      ];
+      const scannedCandidates = Object.entries(process.env)
+        .filter(([k, v]) =>
+          /(?:MAP|GOOGLE)/i.test(k) &&
+          !/(?:GEMINI|GENAI|DEEPSEEK|CLIENT_ID|CLIENT_SECRET|OAUTH)/i.test(k) &&
+          /^AIza[0-9A-Za-z_-]{20,}$/.test(String(v || '').trim())
+        )
+        .map(([, v]) => v);
+      const allCandidates = [...explicitCandidates, ...scannedCandidates]
+        .map(v => (v ?? '').trim())
+        .filter(Boolean);
+      const validKey = allCandidates.find(v => !/^GOCSPX-/i.test(v) && !/\.apps\.googleusercontent\.com$/i.test(v)) || '';
       const mapId = (process.env.GOOGLE_MAPS_MAP_ID || process.env.GOOGLE_MAP_ID || '').trim();
       const photorealistic = process.env.GOOGLE_MAPS_3D === '1' || process.env.GOOGLE_MAPS_PHOTOREALISTIC === '1';
+      const hasOAuth = Boolean(process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_SECRET);
       return json(res, 200, {
         enabled: Boolean(validKey),
         apiKey: validKey,
         mapId,
-        photorealistic
+        photorealistic,
+        reason: validKey ? 'ok' : (hasOAuth ? 'missing-maps-api-key' : 'unconfigured')
       });
     }
     if (req.method === 'POST' && path === '/api/photo-location') {

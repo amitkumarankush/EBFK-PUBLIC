@@ -93,12 +93,17 @@
           resolve(ok && !authFailed && Boolean(window.google?.maps?.Map));
         };
         const timer = setTimeout(() => finish(false), 12000);
-        window[callbackName] = () => {
+        window[callbackName] = async () => {
           clearTimeout(timer);
+          try {
+            if (!window.google?.maps?.Map && window.google?.maps?.importLibrary) {
+              await window.google.maps.importLibrary('maps');
+            }
+          } catch {}
           finish(true);
         };
         const script = document.createElement('script');
-        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(config.apiKey)}&v=beta&libraries=marker&loading=async&callback=${callbackName}`;
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(config.apiKey)}&v=beta&libraries=marker&callback=${callbackName}`;
         script.async = true;
         script.defer = true;
         script.onerror = () => {
