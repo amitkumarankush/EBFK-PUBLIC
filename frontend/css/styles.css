@@ -1322,7 +1322,7 @@ select.ebfk-native-hidden {
     linear-gradient(180deg, #071911 0%, #03100a 100%);
   color: var(--muted-dark-surface);
   border-top: 1px solid #2b4c3b;
-  padding: clamp(1.8rem, 3.2vw, 2.6rem) clamp(1.2rem, 4vw, 4rem) clamp(1.3rem, 2.2vw, 1.8rem);
+  padding: clamp(1.1rem, 2vw, 1.45rem) clamp(1.2rem, 4vw, 4rem);
 }
 .home-footer::before {
   content: '';
@@ -1336,71 +1336,7 @@ select.ebfk-native-hidden {
   max-width: 1320px;
   margin-inline: auto;
 }
-.home-footer-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1.2rem 2rem;
-}
-.home-footer-brand-col {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.9rem 1.35rem;
-}
-.home-footer-brand {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.42rem 0.85rem;
-  border-radius: 0.85rem;
-  border: 1px solid rgba(152, 255, 24, 0.25);
-  background: linear-gradient(125deg, #102a1e, #183d2b);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(209, 245, 134, 0.14);
-  transition: transform 0.2s ease, border-color 0.2s ease;
-}
-.home-footer-brand:hover {
-  transform: translateY(-2px);
-  border-color: rgba(209, 245, 134, 0.55);
-}
-.home-footer-brand img {
-  display: block;
-  height: 44px;
-  width: auto;
-  max-width: 170px;
-  object-fit: contain;
-}
-.home-footer-tagline {
-  margin: 0;
-  font-size: 0.9rem;
-  line-height: 1.5;
-  color: #b4cbbd;
-  max-width: 52ch;
-}
-.home-footer-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.42rem 0.95rem;
-  border-radius: 999px;
-  border: 1px solid #2e5942;
-  background: rgba(14, 38, 26, 0.9);
-  color: #dff8da;
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-}
-.home-footer-status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #4ade80;
-  box-shadow: 0 0 8px #4ade80;
-}
 .home-footer-bottom {
-  margin-top: clamp(1.4rem, 2.5vw, 1.9rem);
-  padding-top: 1.15rem;
-  border-top: 1px solid rgba(54, 87, 72, 0.65);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
