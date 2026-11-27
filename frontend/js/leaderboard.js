@@ -413,11 +413,18 @@ function showProblemDetails(report, { openModal = false } = {}) {
   }
 
   const isResolved = report.status === 'resolved';
-  const level = riskScore(report);
-  const score = report.riskAssessment?.score;
+  const riskInfo = typeof window.getReportRiskInfo === 'function'
+    ? window.getReportRiskInfo(report)
+    : {
+        level: riskScore(report),
+        label: riskLevels[riskScore(report)] + (Number.isInteger(report.riskAssessment?.score) ? ' · ' + report.riskAssessment.score + '/10' : ''),
+        explanation: report.riskAssessment?.reason || '',
+        isPending: report.riskAssessment?.status === 'pending'
+      };
+  const level = riskInfo.level;
 
   if (rankDetailsRisk) {
-    rankDetailsRisk.textContent = riskLevels[level] + (Number.isInteger(score) ? ' · ' + score + '/10' : '');
+    rankDetailsRisk.textContent = riskInfo.label;
     rankDetailsRisk.dataset.level = level;
     rankDetailsRisk.hidden = false;
   }
@@ -434,9 +441,14 @@ function showProblemDetails(report, { openModal = false } = {}) {
   rankDetails.textContent = report.title || report.description || report.category || 'Problem details';
   rankDetailsDescription.textContent = report.title ? report.description || '' : '';
 
-  const reason = report.riskAssessment?.reason;
-  rankDetailsAssessment.hidden = !reason;
-  rankDetailsAssessment.textContent = reason ? 'AI assessment: ' + reason : '';
+  rankDetailsAssessment.hidden = !riskInfo.explanation;
+  rankDetailsAssessment.dataset.level = String(level);
+  rankDetailsAssessment.replaceChildren();
+  if (riskInfo.explanation) {
+    const strong = document.createElement('strong');
+    strong.textContent = riskInfo.isPending ? 'Risk Check: ' : 'Risk Reason: ';
+    rankDetailsAssessment.append(strong, riskInfo.explanation);
+  }
   rankReporter.append(reporterBadge(report));
 
   if (rankDetailsResolution) {
@@ -562,6 +574,9 @@ function renderRankingList({ container, items, emptyMessage, isResolved = false 
     const problem = document.createElement('strong');
     problem.textContent = report.title || report.description || report.category;
 
+    const riskInfo = typeof window.getReportRiskInfo === 'function' ? window.getReportRiskInfo(report) : null;
+    const riskSummaryText = riskInfo?.explanation || report.riskAssessment?.reason || '';
+
     const detail = document.createElement('small');
     const placeStr = reportPlace(report) || 'Location unavailable';
     detail.textContent = isResolved
@@ -569,6 +584,12 @@ function renderRankingList({ container, items, emptyMessage, isResolved = false 
       : placeStr;
 
     info.append(reporterBadge(report), detail, problem);
+    if (riskSummaryText) {
+      const riskPreview = document.createElement('small');
+      riskPreview.className = 'rank-risk-snippet';
+      riskPreview.textContent = riskSummaryText;
+      info.append(riskPreview);
+    }
 
     const risk = document.createElement('span');
     risk.className = 'rank-risk';

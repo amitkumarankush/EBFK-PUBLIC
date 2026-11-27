@@ -376,10 +376,30 @@ if (sharedReportsEnabled) {
       : 'Not verified · ' + count + '/3 local confirmations';
   }
   showVerification(record.communityConfirmations ?? 0);
+  const riskInfo = typeof window.getReportRiskInfo === 'function'
+    ? window.getReportRiskInfo(record)
+    : {
+        level: Math.max(0, ['Unrated', 'Low', 'Medium', 'High', 'Critical'].indexOf(record.risk || 'Unrated')),
+        label: record.riskAssessment?.status === 'pending' ? 'Assessing risk' : (record.risk || 'Unrated'),
+        explanation: record.riskAssessment?.reason || '',
+        isPending: record.riskAssessment?.status === 'pending'
+      };
   const risk = document.createElement('span');
   risk.className = 'post-severity severity-' + (record.risk || 'unrated').toLowerCase();
-  risk.textContent = record.riskAssessment?.status === 'pending' ? 'Assessing risk' : (record.risk || 'Unrated');
-  if (record.riskAssessment?.reason) risk.title = record.riskAssessment.reason;
+  risk.textContent = riskInfo.label;
+  if (riskInfo.explanation) risk.title = riskInfo.explanation;
+
+  const riskNote = document.createElement('p');
+  riskNote.className = 'report-risk-note';
+  riskNote.dataset.level = String(riskInfo.level);
+  if (riskInfo.explanation) {
+    const riskStrong = document.createElement('strong');
+    riskStrong.textContent = riskInfo.isPending ? 'Risk Check: ' : 'Risk Reason: ';
+    riskNote.append(riskStrong, riskInfo.explanation);
+  } else {
+    riskNote.hidden = true;
+  }
+
   const copy = document.createElement('div');
   copy.className = 'live-report-copy';
   const author = document.createElement('div');
@@ -414,7 +434,7 @@ if (sharedReportsEnabled) {
   const byline = document.createElement('header');
   byline.className = 'live-report-header';
   byline.append(author, reportMenu(record, card, cardStatus));
-  copy.append(title,tags,description);
+  copy.append(title, tags, riskNote, description);
   card.append(byline,copy);
   const gallery = document.createElement('div');
   gallery.className = 'live-report-media';

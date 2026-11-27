@@ -156,3 +156,25 @@ document.addEventListener('click', event => {
     dialog.close();
   }
 });
+
+window.getReportRiskInfo = function(report) {
+  const levels = ['Unrated', 'Low', 'Medium', 'High', 'Critical'];
+  const levelName = report?.risk || 'Unrated';
+  const level = Math.max(0, levels.indexOf(levelName));
+  const score = report?.riskAssessment?.score;
+  const isPending = report?.riskAssessment?.status === 'pending';
+  const rawReason = String(report?.riskAssessment?.reason || '').trim();
+  const fallbackByRisk = {
+    Critical: 'Immediate public safety hazard requiring urgent action.',
+    High: 'Serious civic hazard needing prompt attention.',
+    Medium: 'Moderate civic hazard needing scheduled repair.',
+    Low: 'Minor civic issue with low immediate safety risk.'
+  };
+  const label = isPending
+    ? 'Assessing risk'
+    : levelName + (Number.isInteger(score) ? ` · ${score}/10` : '');
+  const explanation = isPending
+    ? 'Analyzing photo to evaluate hazard severity…'
+    : (rawReason || fallbackByRisk[levelName] || '');
+  return { level, levelName, score, isPending, label, explanation };
+};

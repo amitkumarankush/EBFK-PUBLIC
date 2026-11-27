@@ -1245,4 +1245,73 @@ select.ebfk-native-hidden {
 }
 .ebfk-gmap-btn:disabled { opacity: 0.55; cursor: wait; }
 
+/* Short Risk Explanation Box (Above Description) */
+.report-risk-note,
+.post-body p.report-risk-note,
+#rank-details-content p.report-risk-note {
+  margin: 0.2rem 0 0.45rem;
+  padding: 0.45rem 0.72rem;
+  border: 1px solid rgba(54, 109, 66, 0.55);
+  border-left: 3px solid #4ade80;
+  border-radius: 0.55rem;
+  background: rgba(9, 31, 19, 0.76);
+  color: #dcefe0;
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+.report-risk-note[hidden],
+#rank-details-content p.report-risk-note[hidden] { display: none !important; }
+.report-risk-note strong {
+  font-weight: 800;
+  margin-right: 0.25rem;
+  color: #86efac;
+}
+.report-risk-note[data-level="4"],
+.post-body p.report-risk-note[data-level="4"],
+#rank-details-content p.report-risk-note[data-level="4"] {
+  border-color: rgba(239, 68, 68, 0.42);
+  border-left-color: #ef4444;
+  background: rgba(65, 14, 18, 0.48);
+}
+.report-risk-note[data-level="4"] strong { color: #fca5a5; }
+.report-risk-note[data-level="3"],
+.post-body p.report-risk-note[data-level="3"],
+#rank-details-content p.report-risk-note[data-level="3"] {
+  border-color: rgba(249, 115, 22, 0.42);
+  border-left-color: #fb923c;
+  background: rgba(64, 28, 7, 0.44);
+}
+.report-risk-note[data-level="3"] strong { color: #fdba74; }
+.report-risk-note[data-level="2"],
+.post-body p.report-risk-note[data-level="2"],
+#rank-details-content p.report-risk-note[data-level="2"] {
+  border-color: rgba(250, 204, 21, 0.36);
+  border-left-color: #facc15;
+  background: rgba(54, 42, 7, 0.4);
+}
+.report-risk-note[data-level="2"] strong { color: #fde047; }
+.report-risk-note[data-level="0"],
+.post-body p.report-risk-note[data-level="0"],
+#rank-details-content p.report-risk-note[data-level="0"] {
+  border-color: rgba(143, 168, 150, 0.38);
+  border-left-color: #94a3b8;
+  background: rgba(14, 34, 24, 0.55);
+}
+.report-risk-note[data-level="0"] strong { color: #cbd5e1; }
+
+.profile-risk-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.16rem 0.55rem;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #f1ffe9;
+  background: #35433b;
+}
+.profile-risk-pill[data-level="4"] { background: #a62327; }
+.profile-risk-pill[data-level="3"] { background: #ff9f38; color: #231500; }
+.profile-risk-pill[data-level="2"] { background: #f9d759; color: #231c00; }
+.profile-risk-pill[data-level="1"] { background: #225c39; }
+
 

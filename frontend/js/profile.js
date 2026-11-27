@@ -368,6 +368,17 @@
       const img = report.evidence?.[0]?.url || 'assets/images/landscape.jpg';
       const locStr = [report.location, report.city].filter(Boolean).join(', ') || 'Local area';
       const dateStr = formatDate(report.createdAt);
+      const riskInfo = typeof window.getReportRiskInfo === 'function'
+        ? window.getReportRiskInfo(report)
+        : {
+            level: Math.max(0, ['Unrated', 'Low', 'Medium', 'High', 'Critical'].indexOf(report.risk || 'Unrated')),
+            label: report.risk || 'Unrated',
+            explanation: report.riskAssessment?.reason || '',
+            isPending: report.riskAssessment?.status === 'pending'
+          };
+      const riskExplainHtml = riskInfo.explanation
+        ? `<p class="report-risk-note" data-level="${riskInfo.level}"><strong>${riskInfo.isPending ? 'Risk Check: ' : 'Risk Reason: '}</strong>${escapeHtml(riskInfo.explanation)}</p>`
+        : '';
 
       card.innerHTML = `
         <div class="report-thumb-wrap">
@@ -376,7 +387,10 @@
         <div class="profile-report-content">
           <div class="profile-report-top">
             <div>
-              <span class="profile-report-category">${escapeHtml(report.category || 'Civic Issue')}</span>
+              <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;margin-bottom:.25rem;">
+                <span class="profile-report-category" style="margin-bottom:0;">${escapeHtml(report.category || 'Civic Issue')}</span>
+                <span class="profile-risk-pill" data-level="${riskInfo.level}">${escapeHtml(riskInfo.label)}</span>
+              </div>
               <h3>${escapeHtml(report.title)}</h3>
               <div class="profile-report-loc"><i data-icon="location"></i> ${escapeHtml(locStr)}</div>
             </div>
@@ -390,6 +404,7 @@
               </div>
             </details>
           </div>
+          ${riskExplainHtml}
           <p class="profile-report-desc">${escapeHtml(report.description || '')}</p>
           <div class="profile-report-bottom">
             <span>Reported on: ${dateStr}</span>
