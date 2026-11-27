@@ -5,6 +5,38 @@
   let resolveCallback = null;
   let selectedPhotoFile = null;
 
+  function toLocalDateInputValue(value = Date.now()) {
+    const ts = typeof value === 'number' ? value : Date.parse(value);
+    if (!Number.isFinite(ts) || ts <= 0) return '';
+    const d = new Date(ts);
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  function formatDisplayDate(value) {
+    const ts = typeof value === 'number' ? value : Date.parse(value);
+    if (!Number.isFinite(ts) || ts <= 0) return '';
+    return new Date(ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  function toResolvedTimestamp(dateStr, reportedAt) {
+    const todayStr = toLocalDateInputValue(Date.now());
+    const minTs = Number(reportedAt);
+    let ts;
+    if (!dateStr || dateStr === todayStr) {
+      ts = Date.now();
+    } else {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      ts = y && m && d ? new Date(y, m - 1, d, 12, 0, 0).getTime() : Date.now();
+    }
+    if (Number.isFinite(minTs) && minTs > 0 && ts < minTs && dateStr === toLocalDateInputValue(minTs)) {
+      ts = minTs;
+    }
+    return ts;
+  }
+
   function ensureModal() {
     if (modalDialog && document.body.contains(modalDialog)) return modalDialog;
 
@@ -68,6 +100,7 @@
               <strong>Resolution Date *</strong>
             </label>
             <input type="date" id="resolve-date" name="resolvedDate" class="resolve-input" required>
+            <small id="resolve-date-hint" class="resolve-field-hint" style="color:#8da995;font-size:.78rem;line-height:1.35;" hidden></small>
           </div>
 
           <!-- 4. Resolution Notes / Summary -->
@@ -104,8 +137,29 @@
     const previewImg = modalDialog.querySelector('#resolve-preview-img');
     const removeBtn = modalDialog.querySelector('#resolve-remove-photo');
     const form = modalDialog.querySelector('#resolve-issue-form');
+    const dateInput = modalDialog.querySelector('#resolve-date');
     const statusMsg = modalDialog.querySelector('#resolve-form-status');
     const submitBtn = modalDialog.querySelector('#resolve-submit-btn');
+
+    const syncResolveDateValidity = () => {
+      const minDate = dateInput.min;
+      const val = dateInput.value;
+      if (minDate && val && val < minDate) {
+        const reportedAt = currentReport?.createdAt || currentReport?.created_at;
+        const minLabel = formatDisplayDate(reportedAt) || minDate;
+        const msg = `Resolution date cannot be before the report date (${minLabel}).`;
+        dateInput.setCustomValidity(msg);
+        statusMsg.textContent = msg;
+        return false;
+      }
+      dateInput.setCustomValidity('');
+      if (statusMsg.textContent.startsWith('Resolution date cannot be before')) {
+        statusMsg.textContent = '';
+      }
+      return true;
+    };
+    dateInput.addEventListener('input', syncResolveDateValidity);
+    dateInput.addEventListener('change', syncResolveDateValidity);
 
     uploadPrompt.addEventListener('click', () => photoInput.click());
 
@@ -165,15 +219,20 @@
         statusMsg.textContent = 'Please upload an "After" proof photo to proceed.';
         return;
       }
+      if (!syncResolveDateValidity()) {
+        dateInput.focus();
+        return;
+      }
 
       submitBtn.disabled = true;
       statusMsg.textContent = 'Submitting resolution proof…';
 
       try {
+        const reportedAt = currentReport.createdAt || currentReport.created_at;
         const solvedBy = form.elements.solvedBy.value.trim();
         const resolvedDate = form.elements.resolvedDate.value;
         const remarks = form.elements.remarks.value.trim();
-        const resolvedAt = resolvedDate ? new Date(resolvedDate).getTime() : Date.now();
+        const resolvedAt = toResolvedTimestamp(resolvedDate, reportedAt);
 
         // Convert and optimize photo file using canvas
         const photoData = await new Promise((resolve, reject) => {
@@ -221,6 +280,8 @@
           afterImage: photoData.preview,
           solvedBy,
           resolvedAt,
+          resolvedDate,
+          tzOffsetMinutes: new Date().getTimezoneOffset(),
           remarks
         };
 
@@ -284,6 +345,7 @@
     const uploadPrompt = dialog.querySelector('#resolve-upload-prompt');
     const previewImg = dialog.querySelector('#resolve-preview-img');
     const dateInput = dialog.querySelector('#resolve-date');
+    const dateHint = dialog.querySelector('#resolve-date-hint');
     const statusMsg = dialog.querySelector('#resolve-form-status');
     const form = dialog.querySelector('#resolve-issue-form');
 
@@ -295,9 +357,24 @@
     previewContainer.hidden = true;
     uploadPrompt.hidden = false;
 
-    // Today's date default
-    const today = new Date().toISOString().split('T')[0];
-    dateInput.value = today;
+    const reportedAt = report.createdAt || report.created_at;
+    const minDateStr = toLocalDateInputValue(reportedAt);
+    const todayStr = toLocalDateInputValue(Date.now());
+    dateInput.setCustomValidity('');
+    if (minDateStr) {
+      dateInput.min = minDateStr;
+      if (dateHint) {
+        dateHint.textContent = `Reported on ${formatDisplayDate(reportedAt)}. Choose a date on or after this date.`;
+        dateHint.hidden = false;
+      }
+    } else {
+      dateInput.removeAttribute('min');
+      if (dateHint) {
+        dateHint.textContent = '';
+        dateHint.hidden = true;
+      }
+    }
+    dateInput.value = minDateStr && minDateStr > todayStr ? minDateStr : todayStr;
 
     // Set target issue summary
     const beforePhoto = report.evidence?.[0]?.url || 'assets/images/landscape.jpg';

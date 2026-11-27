@@ -212,10 +212,33 @@ export function getReportStore() {
           if (afterPhotoFile && afterPhotoFile.content) {
             afterImageUrl = await saveMediaFile(afterPhotoFile);
           }
+          const rawResolvedAt = Number(resolutionData.resolvedAt);
+          let resolvedAt = Number.isFinite(rawResolvedAt) && rawResolvedAt > 0 ? rawResolvedAt : Date.now();
+          const reportedTs = Number(report.createdAt);
+          const resolvedDate = typeof resolutionData.resolvedDate === 'string' ? resolutionData.resolvedDate.trim() : '';
+          if (Number.isFinite(reportedTs) && reportedTs > 0) {
+            if (/^\d{4}-\d{2}-\d{2}$/.test(resolvedDate)) {
+              const tzOffset = Number(resolutionData.tzOffsetMinutes);
+              const offsetMs = Number.isFinite(tzOffset) && Math.abs(tzOffset) <= 840 ? tzOffset * 60000 : 0;
+              const reportedDay = new Date(reportedTs - offsetMs).toISOString().slice(0, 10);
+              if (resolvedDate < reportedDay) {
+                const err = new Error('Resolution date cannot be earlier than when the issue was reported.');
+                err.status = 400;
+                throw err;
+              }
+              if (resolvedAt < reportedTs && resolvedDate === reportedDay) {
+                resolvedAt = reportedTs;
+              }
+            } else if (resolvedAt < reportedTs - day) {
+              const err = new Error('Resolution date cannot be earlier than when the issue was reported.');
+              err.status = 400;
+              throw err;
+            }
+          }
           const resolvedData = {
             afterImage: afterImageUrl,
             solvedBy: resolutionData.solvedBy?.trim() || 'Authorities',
-            resolvedAt: Number(resolutionData.resolvedAt) || Date.now(),
+            resolvedAt,
             remarks: resolutionData.remarks?.trim() || ''
           };
           const update = {
